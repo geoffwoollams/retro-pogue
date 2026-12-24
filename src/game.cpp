@@ -681,6 +681,8 @@ int Play(const Launch& launch)
   Loop();
   Log(watch::Ending() ? "told to end" : "ended");
   watch::End();
+  // The save first: a link takes its time to end. Only then has a guest its own console again
+  battery::Flush(*r.core);
   link::Close();
   if (!battery::Flush(*r.core)) return Fail("save-not-written", "the game's save can't be written to " + save_folder.string()), End(1);
   return End(0);

@@ -1,0 +1,13 @@
+Where in a picture a Master System starts is by the host's time, not by chance: linked consoles start alike.
+
+--- a/Core/SMS/SmsVdp.cpp
++++ b/Core/SMS/SmsVdp.cpp
+@@ -34,7 +34,7 @@
+ 	//Without this, the bios runs in the exact same amount of time each time, causing
+ 	//the game to use the same value for R, which generates the same stage each time
+ 	//Unsure what the proper fix for this is (R is supposed to be 0 at reset based on the Z80 datasheet)
+-	_state.Scanline = RandomHelper::GetValue(0, 200);
++	_state.Scanline = _emu->GetTime() % 201;
+ 	_state.VCounter = _state.Scanline;
+ 
+ 	//Offset VDP from CPU clock - passes VDPTest "HCounter correct"

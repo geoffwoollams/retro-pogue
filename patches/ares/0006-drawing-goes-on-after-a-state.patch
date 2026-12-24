@@ -1,0 +1,111 @@
+A Nintendo 64 that is switched on again or gets a state keeps the graphics card's device, and has the screen's registers as they were: a picture that doesn't change is shown. The card can be chosen, and all drawing be waited for.
+
+--- a/ares/n64/vulkan/vulkan.cpp
++++ b/ares/n64/vulkan/vulkan.cpp
+@@ -16,6 +16,7 @@
+ struct Vulkan::Implementation {
+   Implementation(u8* data, u32 size);
+   ~Implementation();
++  auto start(u8* data, u32 size) -> void;
+ 
+   ::Vulkan::Context context;
+   ::Vulkan::Device device;
+@@ -71,6 +72,24 @@
+   implementation = nullptr;
+ }
+ 
++//a drawing processor as new, on the same device, for a console that is switched on again or gets a state
++auto Vulkan::restart() -> void {
++  auto& self = *implementation;
++  self.scanout = {};
++  delete self.processor;
++  self.processor = nullptr;
++  self.device.wait_idle();
++  self.crash_error = nullptr;
++  self.queueSize = self.queueOffset = 0;
++  self.scanoutCount = self.endCount = 0;
++  self.start(rdram.ram.data, rdram.ram.size);
++}
++
++//until all that was given to it is in memory
++auto Vulkan::finish() -> void {
++  if(implementation) implementation->processor->wait_for_timeline(implementation->processor->signal_timeline());
++}
++
+ auto Vulkan::render() -> bool {
+   if(!implementation) return false;
+ 
+@@ -222,10 +241,27 @@
+ 
+ Vulkan::Implementation::Implementation(u8* data, u32 size) {
+   if(!::Vulkan::Context::init_loader(nullptr)) return;
+-  if(!context.init_instance_and_device(nullptr, 0, nullptr, 0, 0)) return;
++  if(!context.init_instance(nullptr, 0)) return;
++  //the card that was asked for, or else the one that the context takes by itself
++  VkPhysicalDevice card = VK_NULL_HANDLE;
++  u32 count = 0;
++  vkEnumeratePhysicalDevices(context.get_instance(), &count, nullptr);
++  std::vector<VkPhysicalDevice> cards(count);
++  vkEnumeratePhysicalDevices(context.get_instance(), &count, cards.data());
++  for(auto each : cards) {
++    VkPhysicalDevicePCIBusInfoPropertiesEXT place = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
++    place.pciDomain = place.pciBus = place.pciDevice = place.pciFunction = ~0u;
++    VkPhysicalDeviceProperties2 about = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &place};
++    vkGetPhysicalDeviceProperties2(each, &about);
++    if(place.pciBus != ~0u && (place.pciDomain << 16 | place.pciBus << 8 | place.pciDevice << 3 | place.pciFunction) == vulkan.pciAddress) card = each;
++  }
++  if(!context.init_device(card, VK_NULL_HANDLE, nullptr, 0)) return;
+   device.set_context(context);
+   device.init_frame_contexts(3);
++  start(data, size);
++}
+ 
++auto Vulkan::Implementation::start(u8* data, u32 size) -> void {
+   ::RDP::CommandProcessorFlags flags = 0;
+   switch(vulkan.internalUpscale) {
+   case 2: flags |= ::RDP::COMMAND_PROCESSOR_FLAG_UPSCALING_2X_BIT; break;
+@@ -252,6 +288,7 @@
+ }
+ 
+ Vulkan::Implementation::~Implementation() {
++  scanout = {};
+   if(processor) delete processor;
+ }
+ 
+--- a/ares/n64/vulkan/vulkan.hpp
++++ b/ares/n64/vulkan/vulkan.hpp
+@@ -3,8 +3,11 @@
+ namespace ares::Nintendo64 {
+ 
+ struct Vulkan {
++  static inline u32 pciAddress = ~0;  //domain << 16 | bus << 8 | device << 3 | function of the card to use; ~0: any
+   auto load(Node::Object) -> bool;
+   auto unload() -> void;
++  auto restart() -> void;
++  auto finish() -> void;
+ 
+   auto render() -> bool;
+   auto frame() -> void;
+--- a/ares/n64/system/system.cpp
++++ b/ares/n64/system/system.cpp
+@@ -80,8 +80,11 @@
+ 
+ auto System::run() -> void {
+   if(_vulkanNeedsLoad) {
+-    vulkan.load(node);
++    if(vulkan.implementation) vulkan.restart(); else vulkan.load(node);
+     _vulkanNeedsLoad = false;
++    //what a state has for the screen, the game may not write again
++    Thread thread{};
++    for(u32 address : range(14)) if(address != 4) vulkan.writeWord(address, vi.readWord(address << 2, thread));
+   }
+   cpu.main();
+ }
+@@ -437,7 +440,6 @@
+   mi.power(reset);
+   vi.power(reset);
+   #if defined(VULKAN)
+-  vulkan.unload();
+   _vulkanNeedsLoad = true;
+   #endif
+   ai.power(reset);

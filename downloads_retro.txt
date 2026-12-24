@@ -1,0 +1,13 @@
+# retro-pogue downloads: what Pogue downloads for games of the NES, SNES, Nintendo 64, Game Boys, Mega Drive and Master System.
+#
+# One line each:  <name> <version> <sha256> <min-pogue> <source> [<source> ...]
+#   name       runtime        retro-pogue for x86-64 (tar.xz): unpack anywhere, run retro-pogue.
+#              runtime/arm64  the same for ARM64
+#   version    the release tag
+#   sha256     what the file must hash to; nothing that doesn't is used
+#   min-pogue  the oldest Pogue release the entry is for; 0 for any
+#   source     an https:// address, tried in order
+#
+# scripts/release.sh writes the entries.
+#
+# ---- entries

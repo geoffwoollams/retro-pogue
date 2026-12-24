@@ -1,0 +1,251 @@
+NES games as they are: without the packs of other pictures and sounds that can lie beside a game, and what makes them.
+
+--- a/Core/NES/NesConsole.cpp
++++ b/Core/NES/NesConsole.cpp
+@@ -9,13 +9,6 @@
+ #include "NES/NesMemoryManager.h"
+ #include "NES/DefaultNesPpu.h"
+ #include "NES/NsfPpu.h"
+-#include "NES/HdPacks/HdAudioDevice.h"
+-#include "NES/HdPacks/HdData.h"
+-#include "NES/HdPacks/HdNesPpu.h"
+-#include "NES/HdPacks/HdPackLoader.h"
+-#include "NES/HdPacks/HdPackBuilder.h"
+-#include "NES/HdPacks/HdBuilderPpu.h"
+-#include "NES/HdPacks/HdVideoFilter.h"
+ #include "NES/NesDefaultVideoFilter.h"
+ #include "NES/NesNtscFilter.h"
+ #include "NES/BisqwitNtscFilter.h"
+@@ -44,10 +37,6 @@
+ 
+ NesConsole::~NesConsole()
+ {
+-	shared_ptr<HdPackData> hdData = _hdData.lock();
+-	if(hdData) {
+-		hdData->CancelLoad();
+-	}
+ }
+ 
+ Emulator* NesConsole::GetEmulator()
+@@ -109,11 +98,6 @@
+ 		SV(_mixer);
+ 	}
+ 
+-	if(_hdAudioDevice) {
+-		//For HD packs), save the state of the bgm playback
+-		SV(_hdAudioDevice);
+-	}
+-
+ 	if(_vsSubConsole) {
+ 		//For VS Dualsystem, the sub console's savestate is appended to the end of the file
+ 		SV(_vsSubConsole);
+@@ -158,8 +142,6 @@
+ {
+ 	RomData romData;
+ 
+-	LoadHdPack(romFile);
+-
+ 	LoadRomResult result = LoadRomResult::UnknownType;
+ 	unique_ptr<BaseMapper> mapper = MapperFactory::InitializeFromFile(this, romFile, romData, result);
+ 	if(mapper) {
+@@ -192,9 +174,7 @@
+ 			_controlManager.reset(new NesControlManager(this));
+ 		}
+ 
+-		if(_hdData) {
+-			_ppu.reset(new HdNesPpu(this, _hdData.get()));
+-		} else if(dynamic_cast<NsfMapper*>(_mapper.get())) {
++		if(dynamic_cast<NsfMapper*>(_mapper.get())) {
+ 			//Disable most of the PPU for NSFs
+ 			_ppu.reset(new NsfPpu(this));
+ 		} else {
+@@ -211,13 +191,6 @@
+ 		_memoryManager->RegisterIODevice(_controlManager.get());
+ 		_memoryManager->RegisterIODevice(_mapper.get());
+ 
+-		if(_hdData) {
+-			_hdAudioDevice.reset(new HdAudioDevice(_emu, _hdData.get()));
+-			_memoryManager->RegisterIODevice(_hdAudioDevice.get());
+-		} else {
+-			_hdAudioDevice.reset();
+-		}
+-
+ 		UpdateRegion();
+ 
+ 		_mixer->Reset();
+@@ -232,31 +205,6 @@
+ 	return result;
+ }
+ 
+-void NesConsole::LoadHdPack(VirtualFile& romFile)
+-{
+-	_hdData.reset();
+-	if(GetNesConfig().EnableHdPacks) {
+-		_hdData.reset(new HdPackData());
+-		if(!HdPackLoader::LoadHdNesPack(romFile, *_hdData.get())) {
+-			_hdData.reset();
+-		} else {
+-			auto result = _hdData->PatchesByHash.find(romFile.GetSha1Hash());
+-			if(result != _hdData->PatchesByHash.end()) {
+-				VirtualFile patchFile = result->second;
+-				romFile.ApplyPatch(patchFile);
+-			}
+-
+-			shared_ptr<HdPackData> data = _hdData.lock();
+-			if(data) {
+-				thread asyncLoadData([data]() {
+-					data->LoadAsync();
+-				});
+-				asyncLoadData.detach();
+-			}
+-		}
+-	}
+-}
+-
+ void NesConsole::UpdateRegion(bool forceUpdate)
+ {
+ 	ConsoleRegion region = GetNesConfig().Region;
+@@ -473,8 +421,6 @@
+ {
+ 	if(getDefaultFilter || GetRomFormat() == RomFormat::Nsf) {
+ 		return new NesDefaultVideoFilter(_emu);
+-	} else if(_hdData && !_hdPackBuilder) {
+-		return new HdVideoFilter(this, _emu, _hdData.get());
+ 	} else {
+ 		VideoFilterType filterType = _emu->GetSettings()->GetVideoConfig().VideoFilter;
+ 
+@@ -696,62 +642,3 @@
+ 
+ 	return info;
+ }
+-
+-void NesConsole::ProcessNotification(ConsoleNotificationType type, void* parameter)
+-{
+-	if(type == ConsoleNotificationType::ExecuteShortcut) {
+-		ExecuteShortcutParams* params = (ExecuteShortcutParams*)parameter;
+-		switch(params->Shortcut) {
+-			default: break;
+-			case EmulatorShortcut::StartRecordHdPack: StartRecordingHdPack(*(HdPackBuilderOptions*)params->ParamPtr); break;
+-			case EmulatorShortcut::StopRecordHdPack: StopRecordingHdPack(); break;
+-		}
+-	}
+-}
+-
+-void NesConsole::StartRecordingHdPack(HdPackBuilderOptions options)
+-{
+-	auto lock = _emu->AcquireLock();
+-
+-	_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
+-
+-	std::stringstream saveState;
+-	_emu->Serialize(saveState, false, 0);
+-
+-	_hdPackBuilder.reset();
+-	_hdPackBuilder.reset(new HdPackBuilder(_emu, _ppu->GetPpuModel(), !_mapper->HasChrRom(), options));
+-
+-	_memoryManager->UnregisterIODevice(_ppu.get());
+-	_ppu.reset(new HdBuilderPpu(this, _hdPackBuilder.get(), options.ChrRamBankSize));
+-	_memoryManager->RegisterIODevice(_ppu.get());
+-
+-	_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
+-	_emu->GetSoundMixer()->StopAudio();
+-
+-	_emu->GetVideoDecoder()->ForceFilterUpdate();
+-}
+-
+-void NesConsole::StopRecordingHdPack()
+-{
+-	if(_hdPackBuilder) {
+-		auto lock = _emu->AcquireLock();
+-
+-		_emu->GetVideoDecoder()->WaitForAsyncFrameDecode();
+-
+-		std::stringstream saveState;
+-		_emu->Serialize(saveState, false, 0);
+-
+-		_memoryManager->UnregisterIODevice(_ppu.get());
+-		if(_hdData) {
+-			_ppu.reset(new HdNesPpu(this, _hdData.get()));
+-		} else {
+-			_ppu.reset(new DefaultNesPpu(this));
+-		}
+-		_memoryManager->RegisterIODevice(_ppu.get());
+-		_hdPackBuilder.reset();
+-
+-		_emu->Deserialize(saveState, SaveStateManager::FileFormatVersion, false);
+-		_emu->GetSoundMixer()->StopAudio();
+-		_emu->GetVideoDecoder()->ForceFilterUpdate();
+-	}
+-}
+\ No newline at end of file
+--- a/Core/NES/NesConsole.h
++++ b/Core/NES/NesConsole.h
+@@ -17,11 +17,7 @@
+ class NesSoundMixer;
+ class BaseVideoFilter;
+ class BaseControlManager;
+-class HdAudioDevice;
+-class HdPackBuilder;
+ class Epsm;
+-struct HdPackData;
+-struct HdPackBuilderOptions;
+ 
+ enum class DebugEventType;
+ enum class EventType;
+@@ -45,24 +41,17 @@
+ 	unique_ptr<NesControlManager> _controlManager;
+ 	unique_ptr<NesSoundMixer> _mixer;
+ 
+-	safe_ptr<HdPackData> _hdData;
+-	unique_ptr<HdAudioDevice> _hdAudioDevice;
+-	unique_ptr<HdPackBuilder> _hdPackBuilder;
+ 
+ 	ConsoleRegion _region = ConsoleRegion::Auto;
+ 
+ 	bool _nextFrameOverclockDisabled = false;
+ 
+ 	void UpdateRegion(bool forceUpdate = false);
+-	void LoadHdPack(VirtualFile& romFile);
+ 
+ 	template<bool isDualSystem> void InternalRunFrame();
+ 
+ 	void InitializeInputDevices(GameInputType inputType, GameSystem system);
+ 
+-	void StartRecordingHdPack(HdPackBuilderOptions options);
+-	void StopRecordingHdPack();
+-
+ public:
+ 	NesConsole(Emulator* emulator);
+ 	~NesConsole();
+@@ -131,5 +120,5 @@
+ 	void InitializeRam(void* data, uint32_t length);
+ 	DipSwitchInfo GetDipSwitchInfo() override;
+ 
+-	void ProcessNotification(ConsoleNotificationType type, void* parameter) override;
++	void ProcessNotification(ConsoleNotificationType type, void* parameter) override {}
+ };
+--- a/Core/NES/NesPpu.cpp
++++ b/Core/NES/NesPpu.cpp
+@@ -14,8 +14,6 @@
+ 
+ #include "NES/DefaultNesPpu.h"
+ #include "NES/NsfPpu.h"
+-#include "NES/HdPacks/HdNesPpu.h"
+-#include "NES/HdPacks/HdBuilderPpu.h"
+ 
+ #include "Shared/EmuSettings.h"
+ #include "Shared/Video/VideoDecoder.h"
+@@ -1707,13 +1705,3 @@
+ template uint16_t* NesPpu<NsfPpu>::GetScreenBuffer(bool previousBuffer, bool processGrayscaleEmphasisBits);
+ template void NesPpu<NsfPpu>::Exec();
+ template uint32_t NesPpu<NsfPpu>::GetPixelBrightness(uint8_t x, uint8_t y);
+-
+-template NesPpu<HdNesPpu>::NesPpu(NesConsole* console);
+-template uint16_t* NesPpu<HdNesPpu>::GetScreenBuffer(bool previousBuffer, bool processGrayscaleEmphasisBits);
+-template void NesPpu<HdNesPpu>::Exec();
+-template uint32_t NesPpu<HdNesPpu>::GetPixelBrightness(uint8_t x, uint8_t y);
+-
+-template NesPpu<HdBuilderPpu>::NesPpu(NesConsole* console);
+-template uint16_t* NesPpu<HdBuilderPpu>::GetScreenBuffer(bool previousBuffer, bool processGrayscaleEmphasisBits);
+-template void NesPpu<HdBuilderPpu>::Exec();
+-template uint32_t NesPpu<HdBuilderPpu>::GetPixelBrightness(uint8_t x, uint8_t y);

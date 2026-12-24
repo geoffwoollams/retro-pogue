@@ -1,0 +1,28 @@
+The Nintendo 64's register of chance, and the signal processor's counter while it runs, come from the console's own count of clocks: the same console does the same again.
+
+--- a/ares/n64/cpu/interpreter-scc.cpp
++++ b/ares/n64/cpu/interpreter-scc.cpp
+@@ -267,8 +267,10 @@
+ }
+ 
+ auto CPU::getControlRandom() -> u8 {
+-  if (scc.wired.index > 31) return (n6)random();
+-  return random() % (32 - scc.wired.index) + scc.wired.index;
++  //from the count of clocks, so that the same machine has the same numbers again
++  u32 number = u32(scc.count + (Thread::clock >> 1)) * 0x9e3779b1 >> 16;
++  if (scc.wired.index > 31) return (n6)number;
++  return number % (32 - scc.wired.index) + scc.wired.index;
+ }
+ 
+ auto CPU::DMFC0(r64& rt, u8 rd) -> void {
+--- a/ares/n64/rsp/io.cpp
++++ b/ares/n64/rsp/io.cpp
+@@ -173,7 +173,7 @@
+     if(halted) {
+       data.bit(0,11) = self.ipu.pc;
+     } else {
+-      data.bit(0,11) = random();
++      data.bit(0,11) = u32(cpu.scc.count + (cpu.Thread::clock >> 1)) * 0x9e3779b1 >> 18;
+     }
+   }
+ 

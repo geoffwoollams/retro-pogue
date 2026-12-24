@@ -1,0 +1,12 @@
+Game Boy: a state whose timer is far behind can't hold the console up. It would be brought up to date a tick at a time, for minutes.
+
+--- a/src/gb/timer.c
++++ b/src/gb/timer.c
+@@ -132,6 +132,7 @@
+ 
+ void GBTimerDeserialize(struct GBTimer* timer, const struct GBSerializedState* state) {
+ 	LOAD_32LE(timer->nextDiv, 0, &state->timer.nextDiv);
++	timer->nextDiv &= 0xFFF; // more is never waited for, and would be counted here one by one
+ 	LOAD_32LE(timer->internalDiv, 0, &state->timer.internalDiv);
+ 	timer->timaPeriod = state->timer.timaPeriod;
+ 

@@ -1,0 +1,24 @@
+A frame's picture is ready when the frame is, and not at some time after it from another thread.
+
+--- a/ares/ares/ares.hpp
++++ b/ares/ares/ares.hpp
+@@ -59,7 +59,7 @@
+   }
+ 
+   namespace Video {
+-    static constexpr bool Threaded = true;
++    static constexpr bool Threaded = false;
+   }
+ 
+   namespace Constants {
+--- a/ares/ares/node/video/screen.cpp
++++ b/ares/ares/node/video/screen.cpp
+@@ -43,7 +43,7 @@
+ 
+ auto Screen::quit() -> void {
+   _kill = true;
+-  _thread.join();
++  if constexpr(ares::Video::Threaded) _thread.join();
+   _sprites.clear();
+ }
+ 

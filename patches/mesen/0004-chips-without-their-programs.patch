@@ -1,0 +1,23 @@
+Games with a DSP-1, 2, 4 or ST010 run without the chip's own program.
+
+--- a/Core/SNES/BaseCartridge.cpp
++++ b/Core/SNES/BaseCartridge.cpp
+@@ -8,6 +8,7 @@
+ #include "SNES/SpcFileData.h"
+ #include "Gameboy/Gameboy.h"
+ #include "SNES/Coprocessors/DSP/NecDsp.h"
++#include "SNES/PlainDsp.h"
+ #include "SNES/Coprocessors/BaseCoprocessor.h"
+ #include "SNES/Coprocessors/SA1/Sa1.h"
+ #include "SNES/Coprocessors/GSU/Gsu.h"
+@@ -528,6 +529,10 @@
+ {
+ 	_coprocessor.reset(NecDsp::InitCoprocessor(_coprocessorType, _console, _embeddedFirmware));
+ 	_necDsp = dynamic_cast<NecDsp*>(_coprocessor.get());
++	if(!_coprocessor) {
++		//Without the chip's own program: one that does the same
++		_coprocessor.reset(PlainDsp::Make(_coprocessorType, _console));
++	}
+ 
+ 	if(_coprocessorType == CoprocessorType::SA1) {
+ 		_coprocessor.reset(new Sa1(_console));

@@ -1,0 +1,37 @@
+#!/bin/bash
+# Build what a retro-pogue release publishes into dist/<tag>/, and write downloads_retro.txt for it.
+# usage: scripts/release.sh <tag>    on a clean checkout, tagged <tag>
+# Then publish dist/<tag>/* as the GitHub release <tag> and commit downloads_retro.txt.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tag=$1 out=dist/$1
+[ "$(git describe --tags --always --dirty)" = "$tag" ] || { echo "not a clean checkout of $tag" >&2; exit 1; }
+scripts/prepare.sh
+scripts/build.sh
+tests/run.sh
+tests/aarch64.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$out" "$work/retro-pogue"
+cp LICENSE NOTICE "$work/retro-pogue/"
+scripts/licences.sh "$tag" > "$work/retro-pogue/THIRD-PARTY"
+pack() { tar --owner=0 --group=0 --mtime=@0 --sort=name -cJf "$@"; }
+# the source as it was built, all of it: the repository has everything but the container's packages
+mkdir "$work/source"
+git archive --prefix="retro-pogue-$tag/" "$tag" | tar -C "$work/source" -xf -
+echo "$tag" > "$work/source/retro-pogue-$tag/VERSION"
+pack "$out/retro-pogue-source.tar.xz" -C "$work/source" "retro-pogue-$tag"
+cp dist/retro-pogue "$work/retro-pogue/"
+pack "$out/retro-pogue-x86_64.tar.xz" -C "$work/retro-pogue" .
+cp dist/aarch64/retro-pogue "$work/retro-pogue/"
+pack "$out/retro-pogue-aarch64.tar.xz" -C "$work/retro-pogue" .
+entry() { echo "$1 $tag $(sha256sum "$out/$2" | cut -d' ' -f1) 0 https://github.com/geoffwoollams/retro-pogue/releases/download/$tag/$2"; }
+{
+    sed -n '1,/^# ---- entries/p' downloads_retro.txt
+    echo
+    entry runtime retro-pogue-x86_64.tar.xz
+    entry runtime/arm64 retro-pogue-aarch64.tar.xz
+} > "$work/list"
+cp "$work/list" downloads_retro.txt
+(cd "$out" && sha256sum -- *.tar.xz > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+ls -l "$out"

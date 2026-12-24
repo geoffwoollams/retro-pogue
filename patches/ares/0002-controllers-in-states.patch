@@ -1,0 +1,75 @@
+What is plugged in is part of a Mega Drive's state too: what a pad with six buttons counts, and its clock, by which all others are moved. Without them a game went on differently from a state than it would have.
+
+--- a/ares/md/controller/controller.hpp
++++ b/ares/md/controller/controller.hpp
+@@ -27,6 +27,7 @@
+   virtual auto poll() -> void {}
+   virtual auto readData() -> Data { return {0x7f, 0x7f}; }
+   virtual auto writeData(n8 data) -> void {}
++  virtual auto serialize(serializer&) -> void {}
+ };
+ 
+ #include "port.hpp"
+--- a/ares/md/controller/control-pad/control-pad.cpp
++++ b/ares/md/controller/control-pad/control-pad.cpp
+@@ -59,3 +59,13 @@
+ auto ControlPad::writeData(n8 data) -> void {
+   select = data.bit(6);
+ }
++
++auto ControlPad::serialize(serializer& s) -> void {
++  s(select);
++  s(yHold);
++  s(upLatch);
++  s(downLatch);
++  s(xHold);
++  s(leftLatch);
++  s(rightLatch);
++}
+--- a/ares/md/controller/control-pad/control-pad.hpp
++++ b/ares/md/controller/control-pad/control-pad.hpp
+@@ -13,6 +13,7 @@
+   auto poll() -> void override;
+   auto readData() -> Data override;
+   auto writeData(n8 data) -> void override;
++  auto serialize(serializer&) -> void override;
+ 
+ private:
+   n1 select = 1;
+--- a/ares/md/controller/fighting-pad/fighting-pad.cpp
++++ b/ares/md/controller/fighting-pad/fighting-pad.cpp
+@@ -107,3 +107,16 @@
+ 
+   select = data.bit(6);
+ }
++
++auto FightingPad::serialize(serializer& s) -> void {
++  Thread::serialize(s);
++  s(select);
++  s(counter);
++  s(timeout);
++  s(yHold);
++  s(upLatch);
++  s(downLatch);
++  s(xHold);
++  s(leftLatch);
++  s(rightLatch);
++}
+--- a/ares/md/controller/fighting-pad/fighting-pad.hpp
++++ b/ares/md/controller/fighting-pad/fighting-pad.hpp
+@@ -18,6 +18,7 @@
+   auto poll() -> void override;
+   auto readData() -> Data override;
+   auto writeData(n8 data) -> void override;
++  auto serialize(serializer&) -> void override;
+ 
+ private:
+   n1  select = 1;
+--- a/ares/md/controller/port.cpp
++++ b/ares/md/controller/port.cpp
+@@ -57,4 +57,5 @@
+   s(serialControl);
+   s(serialTxBuffer);
+   s(serialRxBuffer);
++  if(device) device->serialize(s);
+ }

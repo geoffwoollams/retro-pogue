@@ -1,0 +1,45 @@
+Nothing is looked for in the file system: not MSU-1's music and data beside a game, and the list of NES games is in the program.
+
+--- a/Core/NES/GameDatabase.cpp
++++ b/Core/NES/GameDatabase.cpp
+@@ -9,6 +9,9 @@
+ #include "Utilities/StringUtilities.h"
+ #include "Utilities/HexUtilities.h"
+ 
++extern "C" const unsigned char MesenNesDb[];
++extern "C" const unsigned int MesenNesDbSize;
++
+ std::unordered_map<uint32_t, GameInfo> GameDatabase::_gameDatabase;
+ bool GameDatabase::_enabled = true;
+ bool GameDatabase::_initialized = false;
+@@ -94,8 +97,8 @@
+ 	if(!_initialized) {
+ 		auto lock = _loadLock.AcquireSafe();
+ 		if(!_initialized) {
+-			string dbPath = FolderUtilities::CombinePath(FolderUtilities::GetHomeFolder(), "MesenNesDB.txt");
+-			ifstream db(dbPath, ios::in | ios::binary);
++			//It is in the program itself
++			std::istringstream db(string(MesenNesDb, MesenNesDb + MesenNesDbSize));
+ 			LoadGameDb(db);
+ 			_initialized = true;
+ 		}
+--- a/Core/SNES/Coprocessors/MSU1/Msu1.cpp
++++ b/Core/SNES/Coprocessors/MSU1/Msu1.cpp
+@@ -8,15 +8,8 @@
+ 
+ Msu1* Msu1::Init(Emulator* emu, VirtualFile& romFile, Spc* spc)
+ {
+-	string romFolder = romFile.GetFolderPath();
+-	string romName = FolderUtilities::GetFilename(romFile.GetFileName(), false);
+-	if(ifstream(FolderUtilities::CombinePath(romFolder, romName + ".msu"))) {
+-		return new Msu1(emu, romFile, spc);
+-	} else if(ifstream(FolderUtilities::CombinePath(romFolder, "msu1.rom"))) {
+-		return new Msu1(emu, romFile, spc);
+-	} else {
+-		return nullptr;
+-	}
++	//The host gives the game by itself: there is nothing beside it
++	return nullptr;
+ }
+ 
+ Msu1::Msu1(Emulator* emu, VirtualFile& romFile, Spc* spc)

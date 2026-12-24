@@ -1,0 +1,11 @@
+When a Mega Drive's processor next waits for all other parts is part of its state: without it a game went on differently from a state than it would have.
+
+--- a/ares/md/cpu/serialization.cpp
++++ b/ares/md/cpu/serialization.cpp
+@@ -11,4 +11,6 @@
+   s(refresh.externalEnd);
+   s(state.interruptPending);
+   s(state.stolenMcycles);
++  s(cyclesUntilFullSync);
++  s(minCyclesBetweenSyncs);
+ }

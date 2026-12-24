@@ -5,8 +5,11 @@
 
 namespace pogue::battery {
 
-// The folder the file is in, for this program alone: false if another one has it
+// The folder the file is in, for this program alone: false if another one has it. One that is ending may still write its save, and is
+// waited for
 bool Lock(const fs::path& folder);
+// This program is ending: another start waits for it, rather than say that the game is running. For signal handlers too
+void Ending();
 // What keeps the folder this program's
 int LockFile();
 

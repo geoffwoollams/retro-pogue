@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <future>
+#include <thread>
 
 namespace pogue::battery {
 
@@ -19,6 +22,7 @@ constexpr int EVERY = 6;            // frames between two looks
 constexpr int QUIET = 5;            // looks without a change: the game is done, half a second after
 constexpr int PATIENCE = 100;       // looks, for a game that never stops: ten seconds
 constexpr size_t MOST = 1u << 20;
+constexpr int LONGEST_END = 30'000; // milliseconds: a slow disk has that long to take what an ending game writes
 
 fs::path s_folder;
 std::string s_path, s_draft;
@@ -69,7 +73,22 @@ bool Lock(const fs::path& folder)
   s_draft = s_path + ".crash";
   // Held until the program ends
   s_lock = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  return s_lock >= 0 && flock(s_lock, LOCK_EX | LOCK_NB) == 0;
+  if (s_lock < 0) return false;
+  // Alone it is a game that runs; shared, one that ends
+  for (int waited = 0; flock(s_lock, LOCK_EX | LOCK_NB); waited += 20)
+  {
+    if (errno != EWOULDBLOCK || waited >= LONGEST_END || flock(s_lock, LOCK_SH | LOCK_NB)) return false;
+    flock(s_lock, LOCK_UN);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return true;
+}
+
+void Ending()
+{
+  const int error = errno;
+  if (s_lock >= 0) flock(s_lock, LOCK_SH | LOCK_NB);
+  errno = error;
 }
 
 int LockFile() { return s_lock; }

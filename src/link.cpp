@@ -27,7 +27,7 @@ namespace {
 
 // Two that don't have the same number here don't see each other. It goes up with every change to the messages, and with
 // every change to how a console is emulated, as all computers have to do exactly the same
-constexpr uint16_t VERSION = 2;
+constexpr uint16_t VERSION = 3;
 constexpr uint64_t MARK = 0x4B4E494C4F525421; // "!TROLINK"
 
 constexpr uint64_t CALL_EVERY = 250, TELL_EVERY = 30, SAY_EVERY = 400; // milliseconds: to everyone; to the others while it begins; and later
@@ -314,15 +314,16 @@ uint64_t Word(const net::Address& to, uint64_t id)
   return Sum(about, sizeof about, s_secret);
 }
 
-// To all, or to one with its word and this one's
-net::Writer Greeting(uint64_t word = 0, uint64_t back = 0)
+// To all, or to one at that address: with what it is to say back, and what it wants to hear
+net::Writer Greeting(uint64_t to = 0, const net::Address& at = {}, uint64_t back = 0)
 {
   net::Writer hello = Start(Kind::Hello, nullptr);
   hello.Put(s_family).Put(uint8_t(s_cable)).Put(uint8_t(s_host.setup.system == System::GameBoyColor ? System::GameBoy : s_host.setup.system));
   PutKey(hello, MyGame());
   hello.Put(s_linked ? (s_leads ? s_id : s_leader) : uint64_t(0)).Put(uint8_t(Wants()));
   const bool open = !s_linked || (s_leads && s_phase == Phase::Run);
-  hello.Put(uint8_t(open ? std::max(s_most - PortsTaken(), 0) : 0)).Put(s_me.ports).Put(word).Put(back);
+  hello.Put(uint8_t(open ? std::max(s_most - PortsTaken(), 0) : 0)).Put(s_me.ports).Put(to ? Word(at, to) : 0).Put(back);
+  hello.Put(to).Put(at.sin_addr.s_addr).Put(at.sin_port);
   return hello;
 }
 
@@ -844,15 +845,22 @@ void ReadHello(net::Reader& from, uint64_t id, const net::Address& at, uint32_t 
   caller.leader = from.Get<uint64_t>();
   caller.wants = from.Get<uint8_t>(), caller.open = from.Get<uint8_t>(), caller.ports = from.Get<uint8_t>();
   caller.word = from.Get<uint64_t>();
-  const uint64_t back = from.Get<uint64_t>();
+  const uint64_t back = from.Get<uint64_t>(), to = from.Get<uint64_t>();
+  net::Address where{};
+  where.sin_addr.s_addr = from.Get<uint32_t>(), where.sin_port = from.Get<uint16_t>();
   if (!from.Good() || family != s_family || cable != s_cable) return;
   if (system != (s_host.setup.system == System::GameBoyColor ? System::GameBoy : s_host.setup.system)) return;
+  if (caller.word || back || to)
+  {
+    // To this copy, and to its address: or somebody passes on what was said to them. (Further away a router may have changed the address)
+    if (to != s_id || (net::Nearness(at) && (net::Nearness(where) != 2 || ntohs(where.sin_port) != net::Port()))) return;
+  }
   const auto old = s_callers.find(id);
   const bool fresh = old == s_callers.end(), same = !fresh && net::Same(old->second.way.at, at), told = back == Word(at, id);
   // Another way to one that is known, and no better
   if (!fresh && !same && Now() - old->second.way.heard < NEARER_WAY && net::Nearness(at) <= net::Nearness(old->second.way.at)) return;
   // It hasn't heard from here yet, at that address, or has forgotten it. (To all it says the same for ever, also to those it knows)
-  if (!told && (!same || caller.word) && s_on && ++s_answers <= MOST_ANSWERS) net::Send(at, Greeting(Word(at, id), caller.word).data);
+  if (!told && (!same || caller.word) && s_on && ++s_answers <= MOST_ANSWERS) net::Send(at, Greeting(id, at, caller.word).data);
   if (!told && !same) return;
   if (fresh && s_callers.size() >= MOST_CALLERS)
   {
@@ -868,7 +876,7 @@ void ReadHello(net::Reader& from, uint64_t id, const net::Address& at, uint32_t 
   if (!caller.word) caller.word = known.word;
   known = caller;
   Heard(&known.way, at, stamp, 0, 0xFFFF);
-  if (!same) net::Send(at, Greeting(Word(at, id), caller.word).data);
+  if (!same) net::Send(at, Greeting(id, at, caller.word).data);
   // It may know this address, and not be found itself. Never more than an answer, as its own may be made up
   const uint64_t now = Now();
   if (!s_on || net::Nearness(at) || (known.answered && now - known.answered < ANSWER_EVERY)) return;

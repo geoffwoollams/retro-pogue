@@ -155,6 +155,17 @@ S
     DATA=$work/twice play twice-1 "$nes" 0 <<< "150 quit" &
     for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/twice/log.txt" && break; sleep 0.1; done
     DATA=$work/twice play twice-2 "$nes" 1 <<< "1 quit"; code twice-2 already-running; wait $!
+    # a game that was just ended starts again, though the disk isn't done with what it saved last
+    if cc -shared -fPIC tests/slow.c -o "$work/slow.so"; then
+        SLOW_UNTIL=$work/slow-now LD_PRELOAD=$work/slow.so DATA=$work/slow play slow-1 "$nes" 0 <<< "40 press circle
+50 quit"
+        ls "$work"/slow/saves/*/game.sav 2> /dev/null && bad "slow-1: the disk wasn't slow" || ok
+        (sleep 2; touch "$work/slow-now") &
+        SLOW_UNTIL=$work/slow-now LD_PRELOAD=$work/slow.so DATA=$work/slow play slow-2 "$nes" 0 <<< "60 shot @1.png
+61 quit"
+        shows slow-2/1 green
+        grep -q "^the game was still ending" "$work/slow/log.txt" && ok || bad "slow-2 didn't wait"
+    else bad "tests/slow.c doesn't compile"; fi
     # files of the player's that are broken
     local id; id=$("$program" info "$nes" | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
     mkdir -p "$work/broken/data/saves/$id" "$work/broken/data/states/$id"
@@ -419,8 +430,21 @@ $meets
     for n in 1 2; do one "hostile-$n" "$nes" $shared <<< "$meets
 700 shot @2.png
 710 quit" & p="$p $!"; sleep $((6 * slower)); done; wait $p; kill $s; wait $s' &
+    one_by_one
+    # one who repeats greetings and passes on what is said to it is never taken for another player
+    # (and is quicker: what the two say to each other comes 60 ms later)
+    cable 'tc qdisc add dev lo root handle 1: prio priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; tc qdisc add dev lo parent 1:3 netem delay 60ms
+    for way in "47720 47721" "47721 47720"; do
+        tc filter add dev lo parent 1: protocol ip u32 match ip sport ${way% *} 0xffff match ip dport ${way#* } 0xffff flowid 1:3
+    done
+    python3 -I tests/taker.py $((150 * slower)) > $work/taker & s=$!
+    for n in 1 2; do one "taken-$n" "$nes" $shared <<< "$meets
+100 press circle
+200 shot @2.png
+201 until $work/taken-$((3 - n))/2.png
+201 quit" & p="$p $!"; sleep $((3 * slower)); done; wait $p; kill $s; wait $s' &
     wait
-    for name in gb nes sfc sms md z64 far hostile; do
+    for name in gb nes sfc sms md z64 far hostile taken; do
         for n in 1 2; do ended $name-$n 0; linked $name-$n; without $name-$n "went apart"; done
     done
     shows gb-1/1 light; shows gb-2/1 light; shows gb-1/2 dark; shows gb-2/2 dark; log gb-1 "not loaded while others"
@@ -436,7 +460,7 @@ $meets
 71 quit"
     shows gb-again/2 light; shows gb-again/1 dark; shows gb-again/3 dark; without gb-1 "error"
     is "what was sent through the cable is kept" "$(kept gb-2)" 42
-    for name in nes sfc sms md far; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
+    for name in nes sfc sms md far taken; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
     for name in z64 hostile; do for n in 1 2; do shows $name-$n/2 red; done; done
     ended survives 0; ended crashes 139; shows survives/2 red
     for n in 1 2 3; do ended other-$n 0; without other-$n "together: begins"; done
@@ -444,7 +468,8 @@ $meets
     grep -q "4 players\|of 4" "$work"/four-?/data/log.txt && ok || bad "four never play together"
     for n in 1 2 3 4; do ended merged-$n 0; linked merged-$n; done
     grep -q "another group has room" "$work"/merged-?/data/log.txt && grep -q "4 players" "$work"/merged-?/data/log.txt && ok || bad "two groups stay apart"
-    for n in 1 2; do without hostile-$n "together: 127.0.0.1:47735"; done # the strangers' own address: never taken for a player's
+    for n in 1 2; do for name in hostile taken; do without $name-$n "together: 127.0.0.1:47735"; done; done # the strangers' own address
+    grep -q "of 2 ports" "$work/taker" && ok || bad "nobody repeated a greeting: $(cat "$work/taker")"
     local sent heard; read -r sent _ heard _ < "$work/stranger"; [ "$sent" -gt 1000 ] && [ "$heard" -gt 0 ] && ok || bad "strangers: $sent sent, $heard heard"
 }
 

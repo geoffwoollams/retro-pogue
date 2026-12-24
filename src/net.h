@@ -21,6 +21,8 @@ inline bool Same(const Address& a, const Address& b) { return a.sin_addr.s_addr 
 bool Open(const std::string& peers);
 void Close();
 bool IsOpen();
+// This copy's own
+uint16_t Port();
 
 void Send(const Address& to, const std::vector<uint8_t>& message);
 // To every copy that may be there

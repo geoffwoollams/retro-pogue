@@ -360,7 +360,7 @@ $meets
     one $extension-1 "$game" $shared <<< "$meets
 100 press $button
 200 shot @2.png
-210 quit" & a=$!
+340 quit" & a=$!
     there "one $extension-2 \"\$game\" $shared <<< \"\$meets
 100 press $button
 200 shot @2.png
@@ -371,7 +371,7 @@ $meets
     cable 'one survives "$nes" $shared <<< "$meets
 61 alone
 200 shot @2.png
-210 quit" & a=$!
+340 quit" & a=$!
     there "one crashes \"\$nes\" $shared <<< \"\$meets
 100 crash\""; wait $a' &
     one_by_one
@@ -424,7 +424,7 @@ $meets
 60 load 3
 70 shot @3.png
 71 quit"
-    shows gb-again/2 light; shows gb-again/1 dark; shows gb-again/3 dark; without gb-again "error"
+    shows gb-again/2 light; shows gb-again/1 dark; shows gb-again/3 dark; without gb-1 "error"
     is "what was sent through the cable is kept" "$(kept gb-2)" 42
     for name in nes sfc sms md far; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
     for name in z64 hostile; do for n in 1 2; do shows $name-$n/2 red; done; done

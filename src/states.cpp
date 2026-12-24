@@ -46,7 +46,7 @@ bool Unpack(const uint8_t* packed, size_t size, size_t unpacked, std::vector<uin
 bool Save(Core& core, int slot)
 {
   std::vector<uint8_t> state;
-  if (!core.SaveState(&state)) return false;
+  if (!core.SaveOwn(&state)) return false;
   const std::vector<uint8_t> packed = Pack(state);
   if (packed.empty()) return false;
   Header header;
@@ -69,11 +69,11 @@ bool Load(Core& core, int slot)
   if (!Unpack(file->data() + sizeof header, file->size() - sizeof header, header.size, &state)) return false;
   // Should the core stop half way, the game goes on from where it was
   std::vector<uint8_t> now;
-  if (!battery::Flush(core) || !core.SaveState(&now)) return false;
+  if (!battery::Flush(core) || !core.SaveOwn(&now)) return false;
   const std::vector<uint8_t> saved = core.Battery();
-  if (!core.LoadState(state))
+  if (!core.LoadOwn(state))
   {
-    core.LoadState(now);
+    core.LoadOwn(now);
     return false;
   }
   // The state brings the save of its time with it

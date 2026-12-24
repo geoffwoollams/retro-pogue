@@ -61,6 +61,9 @@ public:
   virtual bool SaveState(std::vector<uint8_t>* state) = 0;
   // False leaves it as it was, or as good as that
   virtual bool LoadState(const std::vector<uint8_t>& state) = 0;
+  // The same for the player's own console alone, without those it is joined with: what a player saves
+  virtual bool SaveOwn(std::vector<uint8_t>* state) { return SaveState(state); }
+  virtual bool LoadOwn(const std::vector<uint8_t>& state) { return LoadState(state); }
 
   // What a battery in the cartridge, or a memory card, keeps; empty: this game has none, or nothing yet
   virtual std::vector<uint8_t> Battery() = 0;

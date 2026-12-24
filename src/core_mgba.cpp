@@ -625,6 +625,15 @@ public:
     return true;
   }
 
+  // As a console without a cable has it
+  bool SaveOwn(std::vector<uint8_t>* state) override
+  {
+    if (!SaveOne(mine_, state)) return false;
+    PutNumber(state, uint64_t(Mine().Time()));
+    return true;
+  }
+  bool LoadOwn(const std::vector<uint8_t>& state) override { return consoles_.size() == 1 && LoadOne(0, state); }
+
   int Consoles() const override { return int(consoles_.size()); }
   bool SaveOne(int console, std::vector<uint8_t>* state) override
   {

@@ -85,7 +85,7 @@ part_consoles() {
     for each in gb:light:dark gbc:red:green gba:red:green nes:red:green sfc:red:green sms:red:green md:red:green z64:red:red; do
         IFS=: read -r extension before after <<< "$each"
         case $extension in sms) button=cross;; md) button=l1;; *) button=circle;; esac
-        play "plays-$extension" "$(ls "$work/games/Test Game "*".$extension")" 0 --set game_boy_colors=gray <<S &
+        play "plays-$extension" "$(ls "$work/games/Test Game "*".$extension")" 0 --set game_boy_colors=gray --set link_cable=off <<S &
 fast on
 100 shot @1.png
 101 save 3
@@ -328,12 +328,19 @@ part_together() {
     export meets='3 linked
 60 shot @1.png' shared="--set play_together=on" extension name
     # what one presses is seen on both: a game with a cable, and one console with two controllers
-    cable 'one gb-1 "$gb" --set game_boy_colors=gray <<< "$meets
+    cable 'one gb-1 "$gb" --set game_boy_colors=gray <<< "1 save 2
+$meets
 100 press circle
 160 shot @2.png
 170 save 1
 180 load 1
-300 quit" & a=$!
+300 alone
+301 save 3
+302 load 2
+330 shot @3.png
+331 load 1
+340 shot @4.png
+341 quit" & a=$!
     there "one gb-2 \"\$gb\" --set game_boy_colors=gray <<< \"\$meets
 160 shot @2.png
 170 menu
@@ -400,6 +407,17 @@ part_together() {
         for n in 1 2; do ended $name-$n 0; linked $name-$n; without $name-$n "went apart"; done
     done
     shows gb-1/1 light; shows gb-2/1 light; shows gb-1/2 dark; shows gb-2/2 dark; log gb-1 "not loaded while others"
+    # a state is the player's own console, with a cable or without: saved before, while linked and after, and loaded after or at another start
+    shows gb-1/3 light; shows gb-1/4 dark; without gb-1 "error"
+    DATA=$work/gb-1/data play gb-again "$gb" 0 --set game_boy_colors=gray <<< "20 load 2
+40 shot @2.png
+41 load 1
+50 shot @1.png
+51 load 2
+60 load 3
+70 shot @3.png
+71 quit"
+    shows gb-again/2 light; shows gb-again/1 dark; shows gb-again/3 dark; without gb-again "error"
     is "what was sent through the cable is kept" "$(kept gb-2)" 42
     for name in nes sfc sms md far; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
     for name in z64 hostile; do for n in 1 2; do shows $name-$n/2 red; done; done

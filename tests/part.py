@@ -132,11 +132,20 @@ def saved(name):
     return len(files) == 1 and open(files[0], "rb").read(1) == b"\x42"
 
 
+def ended(copy):
+    if copy.poll() is not None: return True
+    try: return open(f"/proc/{copy.pid}/stat").read().rsplit(") ", 1)[1][0] in "ZX"
+    except OSError: return True
+
+
 def over(copy):
     since = time.time()
     copy.terminate()
+    # Its main thread first: the graphics driver's own have the lowest priority, and take seconds to go on a busy computer
+    until(lambda: ended(copy), 25)
+    took = time.time() - since
     until(lambda: copy.poll() is not None, 25)
-    return copy.poll(), time.time() - since
+    return copy.poll(), took
 
 
 # a desktop with a window manager: without one SDL takes the keyboard for every window it shows

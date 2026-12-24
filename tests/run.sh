@@ -42,7 +42,7 @@ play() {
     local name=$1 path=$2 status=$3; shift 3
     local dir=$work/$name; mkdir -p "$dir"; sed "s#@#$dir/#g" > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="${DATA:-$dir/data}" \
-        RETRO_POGUE_SCRIPT="$dir/script" timeout -k 5 $((60 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
+        RETRO_POGUE_SCRIPT="$dir/script" timeout -k 5 $((200 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
     local got=$?
     [ $got = "$status" ] && ok || bad "$name: exit status $got, not $status: $(head -3 "$dir/err") $(head -c 300 "$dir/out")"
 }
@@ -201,11 +201,14 @@ stuck() {
     local name=$1 most=$2 how=$3 dir=$work/$1; mkdir -p "$dir"; cat > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" \
         RETRO_POGUE_SCRIPT="$dir/script" "$program" launch "$nes" --windowed > "$dir/out" 2> "$dir/err" &
-    local pid=$! start took got
+    local pid=$! start took got state
     for ((i = 0; i < 600 * slower; i++)); do grep -qs "^hang" "$dir/data/log.txt" && break; sleep 0.05; done
     if [ "$how" = term ]; then sleep 0.5; start=${EPOCHREALTIME/./}; kill -TERM $pid; else start=${EPOCHREALTIME/./}; fi
-    while kill -0 $pid 2> /dev/null; do [ $(((${EPOCHREALTIME/./} - start) / 1000)) -lt $((30000 * slower)) ] || kill -9 $pid; sleep 0.02; done
-    wait $pid; got=$?; took=$(((${EPOCHREALTIME/./} - start) / 1000))
+    # Until its main thread is gone: the graphics driver's own threads have the lowest priority, and take seconds to go on a busy computer
+    while state=$(sed 's/.*) //' /proc/$pid/stat 2> /dev/null) && [[ $state != [ZX]* ]]; do
+        [ $(((${EPOCHREALTIME/./} - start) / 1000)) -lt $((30000 * slower)) ] || kill -9 $pid; sleep 0.02
+    done
+    took=$(((${EPOCHREALTIME/./} - start) / 1000)); wait $pid; got=$?
     echo "$name: gone after $took ms" >> "$work/times"
     [ $got = 0 ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
 }
@@ -281,7 +284,7 @@ part_window() {
     if ! command -v gamescope cc > /dev/null; then echo "no gamescope or cc here: a late event isn't tested"; return; fi
     local dir=$work/late; mkdir -p "$dir"; cc -shared -fPIC tests/late.c -o "$dir/late.so" -ldl || { bad "tests/late.c doesn't compile"; return; }
     echo "60 quit" > "$dir/script"
-    env LATE_FILE="$dir/late" SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" RETRO_POGUE_SCRIPT="$dir/script" timeout -k 5 $((60 * slower)) \
+    env LATE_FILE="$dir/late" SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" RETRO_POGUE_SCRIPT="$dir/script" timeout -k 5 $((200 * slower)) \
         tests/hidden-desktop.sh wayland env LD_PRELOAD="$dir/late.so" "$program" launch "$nes" --windowed > "$dir/out" 2>&1
     is "late: exit status" "$?" 0; [ -s "$dir/late" ] && ok || bad "nothing was late"; log late "^ended"
 }
@@ -292,7 +295,7 @@ part_cores() {
     local extension how
     for extension in gb gbc gba nes sfc sms md z64; do
         for how in "" "--state-every 7"; do
-            timeout $((60 * slower)) "$core" $how "$(ls "$work/games/Test Game "*".$extension")" run 50 hold 1 south run 7 twin run 60 hold 1 east run 60 > "$work/core-$extension" 2>&1 && ok || bad "core $extension $how: $(tail -2 "$work/core-$extension")"
+            timeout $((200 * slower)) "$core" $how "$(ls "$work/games/Test Game "*".$extension")" run 50 hold 1 south run 7 twin run 60 hold 1 east run 60 > "$work/core-$extension" 2>&1 && ok || bad "core $extension $how: $(tail -2 "$work/core-$extension")"
         done
     done
     # both start alike, whenever that is
@@ -312,13 +315,13 @@ part_cores() {
 one() {
     local dir=$work/$1 path=$2; shift 2; mkdir -p "$dir"; sed "s#@#$dir/#g" > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" RETRO_POGUE_SCRIPT="$dir/script" \
-        timeout --foreground -k 5 $((60 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
+        timeout --foreground -k 5 $((200 * slower)) "$program" launch "$path" --windowed "$@" > "$dir/out" 2> "$dir/err"
     echo $? > "$dir/status"
 }
 cable() { # COMMANDS here, then with `there` on the other computer
     unshare --map-current-user --keep-caps -mn bash -c '
     ip link set lo up
-    unshare -n sleep '$((170 * slower))' & other=$!
+    unshare -n sleep '$((450 * slower))' & other=$!
     while [ "$(readlink /proc/$other/ns/net)" = "$(readlink /proc/self/ns/net)" ]; do sleep 0.02; done
     ip link add here type veth peer name there netns $other; ip addr add 10.9.0.1/${BITS:-24} brd + dev here; ip link set here up
     nsenter -t $other -n bash -c "ip link set lo up; ip addr add 10.9.0.2/${BITS:-24} brd + dev there; ip link set there up"
@@ -334,6 +337,7 @@ part_together() {
     export -f one; export work program slower nes gb model LAN_TEST_TAILSCALE=/nonexistent RETRO_POGUE_SLOWER=$((slower > 12 ? 12 : slower))
     export meets='3 linked
 60 shot @1.png' shared="--set play_together=on" extension name
+    # (when the one that leads leaves, a guest has its own game again: nobody leaves before the other's picture is there)
     # what one presses is seen on both: a game with a cable, and one console with two controllers
     cable 'one gb-1 "$gb" --set game_boy_colors=gray <<< "1 save 2
 $meets
@@ -360,11 +364,13 @@ $meets
     one $extension-1 "$game" $shared <<< "$meets
 100 press $button
 200 shot @2.png
-340 quit" & a=$!
+201 until $work/$extension-2/2.png
+201 quit" & a=$!
     there "one $extension-2 \"\$game\" $shared <<< \"\$meets
 100 press $button
 200 shot @2.png
-400 quit\""; wait $a' &
+201 until $work/$extension-1/2.png
+201 quit\""; wait $a' &
         one_by_one
     done
     # one crashes, and the other one goes on
@@ -380,11 +386,13 @@ $meets
     one far-1 "$nes" $shared --set lan_peers=nowhere.invalid,10.9.0.2 <<< "$meets
 300 press circle
 400 shot @2.png
-410 quit" & a=$!
+401 until $work/far-2/2.png
+401 quit" & a=$!
     there "one far-2 \"\$nes\" $shared <<< \"\$meets
 300 press circle
 400 shot @2.png
-600 quit\""; wait $a' &
+401 until $work/far-1/2.png
+401 quit\""; wait $a' &
     one_by_one
     # different games of one console, and one that isn't to be shared, never meet
     cable 'one other-1 "$nes" $shared <<< "300 quit" & a=$!

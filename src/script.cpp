@@ -141,7 +141,9 @@ void Run(void (*other)(const std::vector<std::string>& words))
     const std::vector<std::string>& words = it->second;
     // The turns stop until there is another console, or none any more
     if ((words[0] == "linked" && !link::Linked()) || (words[0] == "alone" && link::Linked())) return;
-    if (words[0] == "linked" || words[0] == "alone") continue;
+    // Nor before another copy has made this file
+    if (std::error_code error; words[0] == "until" && words.size() > 1 && !fs::exists(words[1], error)) return;
+    if (words[0] == "linked" || words[0] == "alone" || words[0] == "until") continue;
     if (words[0] == "hold" && words.size() > 1) Set(words[1], words.size() > 2 ? std::strtof(words[2].c_str(), nullptr) : 1);
     else if (words[0] == "release" && words.size() > 1) Set(words[1], 0);
     else if (words[0] == "keydown" && words.size() > 1) Key(words[1], true);

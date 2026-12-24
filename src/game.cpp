@@ -341,6 +341,7 @@ void Present()
   static std::vector<int16_t> sound;
   video::Refresh(r.core->Shown());
   r.core->TakeSound(&sound);
+  audio::SetRate(r.core->SoundRate());
   if (!r.fast) audio::Add(sound.data(), sound.size() / 2);
   static const bool shakes = On("rumble");
   for (int port = 0; shakes && port < Pads::PORTS; ++port)

@@ -125,6 +125,10 @@ S
     [ -s "$work/menu/menu.png" ] && ok || bad "no picture of the menu"
     { echo "60 menu"; for i in {1..6}; do echo "$((80 + i * 12)) key Down"; done; echo "170 key Return"; echo "260 quit"; } | play picture "$nes" 0 --title "A Game"
     [ "$(find "$work/picture" -path "*creenshot*/A Game *.png" -size +0 | wc -l)" = 1 ] && ok || bad "no screenshot from the menu"
+    # a game changes the rate of its sound, and it is played at that
+    play rate "$(ls "$work/games/Test Game "*.gba)" 0 <<< "300 report
+301 quit"
+    [ "$(grep -oP 'sound waiting [\d.]+/[\d.]+/\K\d+' "$work/rate/data/log.txt")" -lt 150 ] && ok || bad "a game's sound at another rate: $(grep report "$work/rate/data/log.txt")"
     for look in smooth scanlines handheld; do
         play "look-$look" "$nes" 0 --set screen=$look --set size=fill --set show_fps=on <<< "fast on
 60 shot @1.png

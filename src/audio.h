@@ -8,10 +8,10 @@ namespace pogue::audio {
 
 // Without a device there is no sound, and the game runs on
 void Open(int rate);
-// Another console, with another rate
+// The console makes it at another rate from now on, as Game Boy Advance games ask for
 void SetRate(int rate);
 void Close();
-size_t Add(const int16_t* samples, size_t frames);
+void Add(const int16_t* samples, size_t frames);
 void SetVolume(int percent);
 void SetPaused(bool paused);
 

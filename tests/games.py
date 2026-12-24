@@ -92,14 +92,14 @@ gba = placed(0x8000, {
         0xE3A01C01,  # its map from 0x06000800
         0xE1C010B8,  # strh r1,[r0,#8]
         0xE3A02406,  # mov r2,#0x06000000
-        0xE59F1094,  # ldr r1,=0x00001111
+        0xE59F109C,  # ldr r1,=0x00001111
         0xE3A03008,  # mov r3,#8
         0xE4821004,  # str r1,[r2],#4: tile 0
         0xE2533001, 0x1AFFFFFC,
         0xE3A04000,  # mov r4,#0
         0xE3A0540E,  # mov r5,#0x0E000000: the battery's memory
         0xE3A06405,  # mov r6,#0x05000000: colours
-        0xE3A01080, 0xE1C018B4, 0xE3A01C11, 0xE3811077, 0xE1C018B0, 0xE3A01002, 0xE1C018B2,  # a tone
+        0xE3A01C42, 0xE1C018B8, 0xE3A01080, 0xE1C018B4, 0xE3A01C11, 0xE3811077, 0xE1C018B0, 0xE3A01002, 0xE1C018B2,  # a tone
         0xE3A01A0F, 0xE3811080, 0xE1C016B2, 0xE3A01C84, 0xE1C016B4,
         # frame:
         0xE1D020B6, 0xE35200A0, 0x1AFFFFFC,  # wait for line 160

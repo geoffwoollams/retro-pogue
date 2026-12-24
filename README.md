@@ -10,6 +10,8 @@ own name, and the program ends when the game does.
 
 It is one program for 64-bit Linux (glibc 2.35 or later), on x86-64. It needs OpenGL 3.3, and Vulkan 1.1 for
 Nintendo 64 games, both in software if need be. It needs no BIOS, except for games of the Famicom Disk System.
+A few games can't be played, as their cartridges have a chip with a program of its own that isn't here: those with DSP-3, ST011 or ST018 on
+the SNES, and with SVP on the Mega Drive.
 
 ## Using it
 
@@ -43,14 +45,15 @@ chips in SNES cartridges are from [bsnes](https://github.com/bsnes-emu/bsnes).
 
 ## Licences
 
-retro-pogue's own work is under the GNU General Public License 3.0 or later ([LICENSE](LICENSE)). MesenCE, and so the program as a whole, is
-under version 3.0. A release has the licences of everything in it in `THIRD-PARTY`, and all the source beside it.
+retro-pogue's own work is under the GNU General Public License 3.0 or later ([LICENSE](LICENSE)). MesenCE and
+bsnes, and so the program as a whole, are under version 3 or later too. A release has the licences of everything in it in `THIRD-PARTY`, and all the source beside it.
 
 One term is added under section 7(b) of the GPL 3: the attribution **"Based on retro-pogue by Geoff Woollams,
 https://github.com/geoffwoollams/retro-pogue"** must be kept in every copy, modified version and work based on it. [NOTICE](NOTICE)
 says where. It is for retro-pogue's own work, not that of the others.
 
-The source of all it is made from is in `upstream/`, as its authors have it, each under its own licence. Our changes to it are in `patches/`.
+The source of all it is made from is in `upstream/`, as its authors have it but without parts that aren't needed, each under its own
+licence. Our changes to it are in `patches/`.
 
 There are no games and no BIOS in this repository or its releases. Nintendo 64, SNES, NES and Game Boy are trademarks of
 Nintendo, and Mega Drive and Master System of Sega, which have no part in this project.

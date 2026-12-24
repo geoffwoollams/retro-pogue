@@ -20,7 +20,7 @@ docker run --rm --init --network none -u "$(id -u):$(id -g)" -v "$PWD:$PWD:ro" -
     cat /usr/share/doc/libstdc++-11-dev/copyright > /work/libstdc++ && for each; do ninja -C "$each" -t deps; done > /work/deps' sh "$@"
 
 echo "What is in retro-pogue besides its own code, and the licences it comes under. retro-pogue is under the GNU General Public
-License, version 3 (LICENSE), as is MesenCE, one of the programs it is built around. Its own work has an attribution that must be
+License, version 3 or later (LICENSE), as are MesenCE and bsnes, two of the programs it is built around. Its own work has an attribution that must be
 kept (NOTICE). The source of all of it, as it is built here, is retro-pogue-source.tar.xz in the same release, and
 https://github.com/geoffwoollams/retro-pogue at $tag.
 
@@ -31,7 +31,7 @@ echo "Copyright (c) 2016 taizou, under the licence of mGBA" | show "Cartridges o
 echo "By Pokefan531 and hunterk, in the public domain" | show "gba-color, after which the handheld screen has its colours"
 sed -n 1,2p upstream/mgba/src/util/hash.c | show "MurmurHash3, in mGBA: hash.c"
 printf '\n======== MesenCE\n\nBy Sour and the others who have worked on Mesen, https://github.com/nesdev-org/MesenCE, under the GNU General Public License,
-version 3 (LICENSE).\n'
+version 3 or later (LICENSE).\n'
 sed -n '/^\/\/ Licensed under the MIT/,/^$/p' $mesen/Utilities/magic_enum.hpp | show "magic_enum, in MesenCE: magic_enum.hpp"
 { echo "Copyright (c) 2011-2016 Stephan Brumme, https://create.stephan-brumme.com/crc32/"; cat scripts/licences/zlib; } | show "Crc32, in MesenCE: CRC32.cpp"
 comment $mesen/Utilities/sha1.cpp | show "sha1, in MesenCE: sha1.cpp"

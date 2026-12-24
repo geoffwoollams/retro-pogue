@@ -4,7 +4,7 @@
 
 class SnesConsole;
 
-// Its program can't come with this one: the host doesn't start the one game that has it
+// Its program isn't here: the host doesn't start the one game that has it
 class St018 : public BaseCoprocessor
 {
 public:

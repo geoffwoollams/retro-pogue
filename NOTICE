@@ -9,13 +9,13 @@ any later version (LICENSE).
 retro-pogue is built around these, each under its own licence, without the term below:
 
     mGBA, by Jeffrey Pfau and others        https://mgba.io                           Mozilla Public License 2.0
-    MesenCE, by Sour and others             https://github.com/nesdev-org/MesenCE     GNU General Public License 3
+    MesenCE, by Sour and others             https://github.com/nesdev-org/MesenCE     GNU General Public License 3 or later
     ares, by the ares team and Near         https://ares-emu.net                      ISC
-    bsnes, by Near and others (its models   https://github.com/bsnes-emu/bsnes        GNU General Public License 3
+    bsnes, by Near and others (its models   https://github.com/bsnes-emu/bsnes        GNU General Public License 3 or later
     of some chips in SNES cartridges)
 
 They, and the libraries in them, keep their own licences and notices. src/mesen/SNES/Spc.h is MesenCE's too, with changes, and
-the other headers in src/mesen/ have their names and declarations from it: they are under the GNU General Public License 3.
+the other headers in src/mesen/ have their names and declarations from it: they are under the GNU General Public License 3 or later.
 
 Additional term (section 7(b) of the GNU General Public License version 3, which also applies to the GNU Lesser
 General Public License version 3 through its section 1): the following attribution must be preserved in every

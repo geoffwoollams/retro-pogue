@@ -1,4 +1,4 @@
-// From MesenCE (Core/SNES/Spc.h), by Sour and others: GNU General Public License 3. Changed in 2026: another start program
+// From MesenCE (Core/SNES/Spc.h), by Sour and others: GNU General Public License 3 or later. Changed in 2026: another start program
 #if (defined(DUMMYSPC) && !defined(__DUMMYSPC__H)) || (!defined(DUMMYSPC) && !defined(__SPC__H))
 	#ifdef DUMMYSPC
 		#define __DUMMYSPC__H

@@ -126,7 +126,7 @@ size_t SnesHeader(const Bytes& data, bool named)
   return where;
 }
 
-// The chip in a SNES cartridge whose program can't be passed on, and which the console doesn't work without
+// The chip in a SNES cartridge whose program isn't here, and which the console doesn't work without
 std::string SnesNeeds(const Bytes& data, size_t header)
 {
   const uint8_t kind = data[header + 0x26], more = data[header + 0x0F];

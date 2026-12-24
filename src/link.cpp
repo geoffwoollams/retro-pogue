@@ -48,6 +48,8 @@ constexpr int LEAST_DELAY = 1, MOST_DELAY = 20;
 constexpr uint32_t CHECK_EVERY = 64;        // frames between two looks whether all consoles are alike
 constexpr int MOST_TRIES = 5;               // to bring them together again
 constexpr int MOST_MEMBERS = 8;
+constexpr size_t MOST_CALLERS = 64;
+constexpr uint64_t FORGET = 3'000;           // one that calls no more
 
 enum class Kind : uint8_t { Hello = 1, Join, Status, Report, Data, Got, Input, Bundle, Bye };
 enum class Phase : uint8_t { Gather = 1, Scatter, Run };
@@ -645,7 +647,7 @@ void AddMember(const net::Address& from, uint64_t id, const GameKey& game, int p
   if (PortsTaken() + ports > s_most || s_members.size() + 1 >= MOST_MEMBERS) return;
   if (s_cable ? !Have(game) : !SameGame(game, MyGame()))
   {
-    if (s_written.insert(id).second) Log("together: %s has a game that isn't beside this one", Name(from).c_str());
+    if (s_written.size() < MOST_CALLERS && s_written.insert(id).second) Log("together: %s has a game that isn't beside this one", Name(from).c_str());
     return;
   }
   // Those that left made room
@@ -826,7 +828,13 @@ void ReadHello(net::Reader& from, uint64_t id, const net::Address& at, uint32_t 
   caller.wants = from.Get<uint8_t>(), caller.open = from.Get<uint8_t>(), caller.ports = from.Get<uint8_t>();
   if (!from.Good() || family != s_family || cable != s_cable) return;
   if (system != (s_host.setup.system == System::GameBoyColor ? System::GameBoy : s_host.setup.system)) return;
-  if (!s_callers.count(id) && s_callers.size() >= 64) return;
+  if (!s_callers.count(id) && s_callers.size() >= MOST_CALLERS)
+  {
+    // Those that no longer call make room: made-up ones would keep everyone else out
+    for (auto it = s_callers.begin(); it != s_callers.end();)
+      it = it->first != s_joining && Now() - it->second.way.heard > FORGET ? s_callers.erase(it) : std::next(it);
+    if (s_callers.size() >= MOST_CALLERS) return;
+  }
   Caller& known = s_callers[id];
   caller.id = id;
   caller.way = known.way;

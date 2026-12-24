@@ -414,9 +414,10 @@ $meets
     one_by_one
     # what comes from strangers does nothing
     cable 'python3 -I tests/stranger.py $((40 * slower)) > $work/stranger & s=$!
+    # (the second one comes when they have filled the list of whom the first one heard)
     for n in 1 2; do one "hostile-$n" "$nes" $shared <<< "$meets
 700 shot @2.png
-710 quit" & p="$p $!"; done; wait $p; kill $s; wait $s' &
+710 quit" & p="$p $!"; sleep $((6 * slower)); done; wait $p; kill $s; wait $s' &
     wait
     for name in gb nes sfc sms md z64 far hostile; do
         for n in 1 2; do ended $name-$n 0; linked $name-$n; without $name-$n "went apart"; done

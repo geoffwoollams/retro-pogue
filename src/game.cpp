@@ -599,7 +599,7 @@ int Play(const Launch& launch)
   if (!script::Read()) return Fail("bad-script", "RETRO_POGUE_SCRIPT can't be read");
   if (!r.game.needs.empty() && (r.game.needs != "bios" || launch.bios.empty()))
     return r.game.needs == "bios" ? Fail("needs-bios", "this game needs the console's own BIOS: give it with --bios")
-                                  : Fail("needs-chip", "this game needs the program of a chip in its cartridge, which can't be passed on: " + r.game.needs);
+                                  : Fail("needs-chip", "this game needs the program of a chip in its cartridge, which isn't here: " + r.game.needs);
   const std::string& id = r.game.id;
   const fs::path states_folder = data / "states" / id, save_folder = data / "saves" / id;
   for (const fs::path& folder : {states_folder, save_folder}) fs::create_directories(folder, error);

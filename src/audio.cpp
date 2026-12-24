@@ -98,6 +98,7 @@ void Open(int rate)
 void SetRate(int rate)
 {
   if (rate == s_from || !s_stream) return;
+  Log("sound: %d Hz", rate);
   s_from = rate;
   s_rate = s_lower.Start(rate);
   const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, s_rate};

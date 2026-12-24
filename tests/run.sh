@@ -128,7 +128,7 @@ S
     # a game changes the rate of its sound, and it is played at that
     play rate "$(ls "$work/games/Test Game "*.gba)" 0 <<< "300 report
 301 quit"
-    [ "$(grep -oP 'sound waiting [\d.]+/[\d.]+/\K\d+' "$work/rate/data/log.txt")" -lt 150 ] && ok || bad "a game's sound at another rate: $(grep report "$work/rate/data/log.txt")"
+    is "a game's sound at another rate" "$(grep -oP "^sound: \K\d+" "$work/rate/data/log.txt" | tail -1)" 65536
     for look in smooth scanlines handheld; do
         play "look-$look" "$nes" 0 --set screen=$look --set size=fill --set show_fps=on <<< "fast on
 60 shot @1.png

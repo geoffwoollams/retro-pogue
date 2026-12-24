@@ -580,6 +580,7 @@ int End(int status)
   r.core.reset();
   if (r.helper) pogue_overlay_sdl3_detach(r.helper);
   if (r.overlay) pogue_overlay_free(r.overlay);
+  watch::OnlyDriver();
   video::Close();
   if (!video::Gone()) SDL_Quit();
   return status;

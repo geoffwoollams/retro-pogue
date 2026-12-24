@@ -28,7 +28,7 @@ constexpr uint64_t STUCK = 1000;  // a frame that takes longer
 constexpr long LOOK_EVERY = 100;
 
 sem_t s_wanted;
-std::atomic<bool> s_ending;
+std::atomic<bool> s_ending, s_only_driver;
 std::atomic<int> s_status;
 
 // Held by the main thread, but for when it is Away
@@ -54,8 +54,8 @@ void Sleep(long milliseconds)
 // The main thread may hold any lock there is, malloc's too: only what a signal handler may do from here on
 void EndByForce()
 {
-  static const char log[] = "error the game doesn't answer, and is ended by force\n";
-  [[maybe_unused]] const ssize_t wrote = write(LogFile(), log, sizeof log - 1);
+  static const char stuck[] = "error the game doesn't answer, and is ended by force\n", driver[] = "the graphics driver isn't waited for any longer\n";
+  [[maybe_unused]] const ssize_t wrote = s_only_driver ? write(LogFile(), driver, sizeof driver - 1) : write(LogFile(), stuck, sizeof stuck - 1);
   // A process of its own writes the save: a slow disk has all the time it needs, and isn't waited for. (fork
   // would wait for malloc's locks.) It keeps nothing open but the save's lock: not the window, nor what the launcher reads
   const long child = syscall(SYS_clone, SIGCHLD, 0, 0, 0, 0);
@@ -125,6 +125,8 @@ void End(int status)
 }
 
 bool Ending() { return s_ending; }
+
+void OnlyDriver() { s_only_driver = true; }
 
 Away::Away()
 {

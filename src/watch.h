@@ -13,6 +13,9 @@ void Start();
 // goes, and for signals
 void End(int status = 0);
 bool Ending();
+// Only the graphics driver is still to be closed. On a busy computer its threads take seconds to write their files, which isn't
+// the game's fault: it is ended after the same time
+void OnlyDriver();
 
 // While one of these lives, the main thread uses neither SDL's window and events nor the overlay. When that takes longer
 // than a second, they are looked at in its place

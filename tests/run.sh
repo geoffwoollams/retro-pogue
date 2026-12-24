@@ -277,6 +277,13 @@ part_window() {
     grep -v '^[0-9]* [0-9]*$' "$work/part/said"
     read -r passed failed <<< "$(tail -n 1 "$work/part/said")"
     [[ $passed$failed =~ ^[0-9]+$ ]] || passed=0 failed=1
+    # the window's first event read by another thread before libdecor looks for it
+    if ! command -v gamescope cc > /dev/null; then echo "no gamescope or cc here: a late event isn't tested"; return; fi
+    local dir=$work/late; mkdir -p "$dir"; cc -shared -fPIC tests/late.c -o "$dir/late.so" -ldl || { bad "tests/late.c doesn't compile"; return; }
+    echo "60 quit" > "$dir/script"
+    env LATE_FILE="$dir/late" SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" RETRO_POGUE_SCRIPT="$dir/script" timeout -k 5 $((60 * slower)) \
+        tests/hidden-desktop.sh wayland env LD_PRELOAD="$dir/late.so" "$program" launch "$nes" --windowed > "$dir/out" 2>&1
+    is "late: exit status" "$?" 0; [ -s "$dir/late" ] && ok || bad "nothing was late"; log late "^ended"
 }
 
 # The consoles without a window: two copies from one state stay the same to the last byte, also when one goes through its state all the time

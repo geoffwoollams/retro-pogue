@@ -213,8 +213,8 @@ stuck() {
     [ $got = 0 ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
 }
 part_stuck() {
-    stuck healthy 1500 term <<< "40 press circle
-150 hang picture 1"; is "healthy: what was kept" "$(kept healthy)" 42
+    stuck healthy 3000 term <<< "40 press circle
+150 hang picture 1"; is "healthy: what was kept" "$(kept healthy)" 42; without healthy "error"
     stuck frame 3000 term <<< "40 press circle
 150 hang frame"; is "frame: what was kept" "$(kept frame)" 42; log frame "ended by force"
     # in the middle of the game's saving

@@ -27,13 +27,15 @@ https://github.com/geoffwoollams/retro-pogue at $tag.
 There are no games and no BIOS in it."
 show "mGBA, by Jeffrey Pfau and others (https://mgba.io): LICENSE" < upstream/mgba/LICENSE
 show "inih, in mGBA: LICENSE.txt" < upstream/mgba/src/third-party/inih/LICENSE.txt
+echo "Copyright (c) 2016 taizou, under the licence of mGBA" | show "Cartridges of Vast Fame, in mGBA: vfame.c, unlicensed.h"
+echo "By Pokefan531 and hunterk, in the public domain" | show "gba-color, after which the handheld screen has its colours"
 sed -n 1,2p upstream/mgba/src/util/hash.c | show "MurmurHash3, in mGBA: hash.c"
 printf '\n======== MesenCE\n\nBy Sour and the others who have worked on Mesen, https://github.com/nesdev-org/MesenCE, under the GNU General Public License,
 version 3 (LICENSE).\n'
 sed -n '/^\/\/ Licensed under the MIT/,/^$/p' $mesen/Utilities/magic_enum.hpp | show "magic_enum, in MesenCE: magic_enum.hpp"
 { echo "Copyright (c) 2011-2016 Stephan Brumme, https://create.stephan-brumme.com/crc32/"; cat scripts/licences/zlib; } | show "Crc32, in MesenCE: CRC32.cpp"
 comment $mesen/Utilities/sha1.cpp | show "sha1, in MesenCE: sha1.cpp"
-sed -n '/This is free and unencumbered software/,$p' $mesen/Utilities/miniz.h | show "miniz, in MesenCE: miniz.h, miniz.cpp"
+sed -n '/This is free and unencumbered software/,/unlicense.org/p' $mesen/Utilities/miniz.cpp | show "miniz, in MesenCE: miniz.h, miniz.cpp"
 sed -n '/^This software is available under 2 licenses/,$p' $mesen/Utilities/Audio/stb_vorbis.cpp | show "stb_vorbis, in MesenCE: stb_vorbis.cpp"
 sed -n '/BSD 3-Clause License/,/^$/p' $mesen/Utilities/Audio/ymfm/ymfm.h | show "ymfm, in MesenCE"
 sed -n '/Library Copyright/,/\*\//p' $mesen/Utilities/Audio/blip_buf.cpp | show "blip_buf, in MesenCE: blip_buf.cpp (the licence it names is below, at pogue-overlay's COPYING.LIB)"
@@ -41,9 +43,10 @@ sed -n '/Library Copyright/,/\*\//p' $mesen/Utilities/Audio/blip_buf.cpp | show 
 echo "By Igor Pavlov, in the public domain" | show "LZMA SDK, in MesenCE: SevenZip"
 comment $mesen/Core/SNES/Coprocessors/SDD1/Sdd1Decomp.cpp | show "S-DD1 decompressor, in MesenCE: Sdd1Decomp.cpp"
 show "bsnes: LICENSE.txt" < upstream/bsnes/LICENSE.txt
+grep -rhE '^//.*Copyright' upstream/bsnes/bsnes/sfc/coprocessor | sort -u | show "The chips of bsnes, under its licence: dsp4emu.c, st0010/opcodes.cpp"
 show "ares, by the ares team and Near (https://ares-emu.net): LICENSE" < $ares/LICENSE
 show "paraLLEl-RDP, in ares: LICENSE" < $rdp/LICENSE
-sed -n '/^Copyright (c)/,/\*\//p' $rdp/volk/volk.h | show "volk, in ares: volk.h, volk.c"
+tail -24 $rdp/volk/volk.h | show "volk, in ares: volk.h, volk.c"
 { grep -m 1 Copyright $rdp/vulkan-headers/include/vulkan/vulkan_core.h; cat scripts/licences/Apache-2.0; } | show "Vulkan headers, in ares: vulkan_core.h"
 show "SLJIT, in ares: LICENSE" < $ares/thirdparty/sljit/LICENSE
 { grep -h Copyright $ares/thirdparty/qon/*.h; cat scripts/licences/MIT; } | show "QOI2 and QON, in ares: qoi2.h, qon.h"
@@ -53,12 +56,15 @@ scripts/sdl-licences.sh upstream/SDL3
 show "pogue-overlay: THIRD-PARTY.md" < upstream/pogue-overlay/THIRD-PARTY.md
 show "pogue-overlay: COPYING.LIB" < upstream/pogue-overlay/COPYING.LIB
 show "pogue-overlay: NOTICE" < upstream/pogue-overlay/NOTICE
+show "The Noto fonts, in pogue-overlay: OFL.txt" < upstream/pogue-overlay/core/fonts/OFL.txt
 show "libstdc++: copyright" < "$work/libstdc++"
 
 # every file in the build that speaks of a licence of its own is one of those above
-used=$(grep -oP 'build/cores/\S+' "$work/deps" | sort -u)
+known='/mgba/src/third-party/inih/|/mgba/src/util/hash\.c$|/gba/cart/(vfame\.c|unlicensed\.h)$|/dsp4emu\.[ch]$|/st0010/opcodes\.cpp$|/mesen/SevenZip/|/(magic_enum\.hpp|CRC32\.cpp|sha1\.(cpp|h)|miniz\.(h|cpp)|stb_vorbis\.(cpp|h)|blip_buf\.(cpp|h)|emu2413\.(cpp|h)|Sdd1Decomp\.(h|cpp))$|/ymfm/|/parallel-rdp/|/sljit/|/qon/|/(xxhash|sse2neon)\.h$'
+used=$(grep -oP '^ .*build/cores/\S+' "$work/deps" | grep -oP 'build/cores/.*' | sort -u | while read -r each; do [ ! -e "$each" ] || echo "$each"; done)
 [ -n "$used" ]
-strange=$(xargs grep -lE 'Copyright|SPDX-License|[Pp]ublic domain|[Ll]icensed under|LICENSE' <<< "$used" | grep -vE "$known" || true)
+strange=$(xargs -d '\n' grep -lE 'Copyright|SPDX-License|[Pp]ublic domain|[Ll]icensed under|LICENSE' <<< "$used" | { grep -vE "$known" || true; } |
+    while read -r each; do [[ $each == */mgba/* ]] && [ -z "$(grep Copyright "$each" | grep -v "Jeffrey Pfau")" ] || echo "$each"; done)
 for each in $strange; do
     # (words that aren't about the file)
     case $each in */mesen/Core/*|*/ares/ares/ares/ares.hpp|*/mia/medium/*|*/transfer-pak.cpp|*/nall/nall/*) grep -qE 'Copyright \(|SPDX' "$each" || continue ;; esac

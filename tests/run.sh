@@ -123,6 +123,8 @@ fast on
 160 quit
 S
     [ -s "$work/menu/menu.png" ] && ok || bad "no picture of the menu"
+    { echo "60 menu"; for i in {1..6}; do echo "$((80 + i * 12)) key Down"; done; echo "170 key Return"; echo "260 quit"; } | play picture "$nes" 0 --title "A Game"
+    [ "$(find "$work/picture" -path "*creenshot*/A Game *.png" -size +0 | wc -l)" = 1 ] && ok || bad "no screenshot from the menu"
     for look in smooth scanlines handheld; do
         play "look-$look" "$nes" 0 --set screen=$look --set size=fill --set show_fps=on <<< "fast on
 60 shot @1.png
@@ -284,6 +286,11 @@ part_cores() {
     done
     # both start alike, whenever that is
     [ "$("$core" "$work/games/Test Game (Europe).sms" run 60 hash | grep ^frame)" = "$("$core" "$work/games/Test Game (Europe).sms" run 60 hash | grep ^frame)" ] && ok || bad "two consoles start differently"
+    # each has a tone, as loud on both sides
+    for each in gb gba nes sms md; do
+        read -r left right <<< "$("$core" "$(ls "$work/games/Test Game "*".$each")" run 60 hash | grep -oP "loudest \K.*")"
+        [ "$left" -gt 500 ] && [ "$left" = "$right" ] && ok || bad "$each sounds as loud as $left left and $right right"
+    done
     # a console's state may come from another computer: a damaged one ends nothing
     for each in gb gba nes sfc sms md; do
         [[ $("$core" "$(ls "$work/games/Test Game "*".$each")" run 60 damage 60 1 2> /dev/null) == *", 0 ended it"* ]] && ok || bad "a damaged state ends $each"

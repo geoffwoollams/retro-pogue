@@ -52,10 +52,12 @@ struct Set // a console, or several copies of a cable's, one for each player
       Pads own = pads;
       if (apart) own.port[0] = pads.port[i];
       cores[i]->RunFrame(own), cores[i]->TakeSound(&sound), samples += sound.size() / 2;
+      for (size_t n = 0; n < sound.size(); ++n) loudest[n % 2] = std::max(loudest[n % 2], std::abs(int(sound[n])));
     }
   }
   bool apart = false;
   size_t samples = 0;
+  int loudest[2] = {}; // left and right
 };
 
 bool Shot(const Set& set, const char* path)
@@ -269,8 +271,8 @@ int main(int argc, char** argv)
         std::vector<uint8_t> picture;
         for (int y = 0; y < p.height; ++y)
           picture.insert(picture.end(), reinterpret_cast<const uint8_t*>(p.pixels + y * p.stride), reinterpret_cast<const uint8_t*>(p.pixels + y * p.stride + p.width));
-        std::printf("frame %d state %016llx picture %016llx battery %d sound %d wants %d\n", frame, static_cast<unsigned long long>(Hash(a)),
-                    static_cast<unsigned long long>(Hash(picture)), int(core->Battery().size()), int(one.samples), core->WantsCable());
+        std::printf("frame %d state %016llx picture %016llx battery %d sound %d wants %d loudest %d %d\n", frame, static_cast<unsigned long long>(Hash(a)),
+                    static_cast<unsigned long long>(Hash(picture)), int(core->Battery().size()), int(one.samples), core->WantsCable(), one.loudest[0], one.loudest[1]);
       }
     }
     else if (what == "keep") // the state, for a later run to go on from

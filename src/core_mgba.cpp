@@ -23,7 +23,7 @@ namespace pogue {
 namespace {
 
 constexpr int FRAMES_WANTED = 60; // how long a game has to use its port before it counts, and
-constexpr int FRAMES_KEPT = 300;  // how long it can leave it alone
+constexpr int FRAMES_KEPT = 10800; // how long it can leave it alone: a trade is shown for more than a minute, and people read what a game says
 
 void PutNumber(std::vector<uint8_t>* to, uint64_t number)
 {
@@ -109,6 +109,7 @@ public:
       mCoreConfigSetDefaultValue(&core_->config, "cgb.sgbModel", "CGB");
       mCoreConfigSetDefaultIntValue(&core_->config, "sgb.borders", 0);
     }
+    mCoreConfigMap(&core_->config, &core_->opts); // the volume is taken from there
     core_->loadConfig(core_, &core_->config);
     buffer_.assign(size_t(MOST_WIDE) * MOST_HIGH, 0);
     core_->setVideoBuffer(core_, buffer_.data(), MOST_WIDE);

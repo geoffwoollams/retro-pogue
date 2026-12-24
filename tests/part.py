@@ -1,4 +1,4 @@
-"""The game inside another program's window (POGUE_WINDOW_PARENT): part.py PROGRAM GAME FOLDER SLOWER
+"""The game inside another program's window (POGUE_WINDOW_PARENT), and in one of its own with a window manager: part.py PROGRAM GAME FOLDER SLOWER
 To be run on a hidden X11 display of its own."""
 import ctypes as c
 import glob
@@ -24,6 +24,9 @@ for name, result, *takes in (
 X.XInternAtom.restype, X.XInternAtom.argtypes = W, [P, c.c_char_p, I]
 X.XChangeProperty.argtypes = [P, W, W, W, I, I, P, I]
 MAP_REQUEST, CONFIGURE_REQUEST, SUBSTRUCTURE_REDIRECT = 20, 23, 1 << 20
+# a window that is just going, or changing its size, is no reason to end
+quiet = c.CFUNCTYPE(I, P, P)(lambda of, error: 0)
+X.XSetErrorHandler(quiet)
 display = X.XOpenDisplay(None)
 root = X.XDefaultRootWindow(display)
 
@@ -114,6 +117,7 @@ def start(name, script, parent, *options):
     with open(f"{folder}/script", "w") as file: file.write(script.replace("@", folder + "/"))
     env = dict(os.environ, POGUE_WINDOW_PARENT=str(parent), SDL_WINDOW_ACTIVATE_WHEN_SHOWN="0", SDL_AUDIO_DRIVER="dummy", HOME=folder,
                XDG_CONFIG_HOME=folder, XDG_CACHE_HOME=f"{work}/cache", RETRO_POGUE_DATA=f"{folder}/data", RETRO_POGUE_SCRIPT=f"{folder}/script")
+    if parent is None: env.pop("POGUE_WINDOW_PARENT")
     return subprocess.Popen([program, "launch", game, "--set", "size=fill", *options], env=env, stdout=open(f"{folder}/out", "w"), stderr=open(f"{folder}/err", "w"))
 
 
@@ -197,4 +201,65 @@ for name, parent in ("wrong", "0x12"), ("missing", "99999999"):
     until(lambda: copy.poll() is not None, 25)
     with open(f"{work}/{name}/out") as file: said = file.read()
     check(copy.poll() == 1 and "no-window" in said, f"{name}: {copy.poll()}, {said}")
+# a window of its own: the window manager shows it where it likes, and makes it as large as the screen when asked
+STATE, FULL = (X.XInternAtom(display, name, 0) for name in (b"_NET_WM_STATE", b"_NET_WM_STATE_FULLSCREEN"))
+mine, small, wanted = None, (300, 200, 800, 600), 0
+
+
+def manage():
+    global mine, wanted
+    event = (c.c_long * 24)()
+    while X.XPending(display):
+        X.XNextEvent(display, event)
+        kind = c.cast(event, c.POINTER(I))[0]
+        if kind == MAP_REQUEST and place(event[5])[2] >= 20:
+            mine = event[5]
+            state = c.c_void_p()
+            left, items, form, of = W(), W(), I(), W()
+            X.XGetWindowProperty(display, mine, STATE, 0, 8, 0, 4, c.byref(of), c.byref(form), c.byref(items), c.byref(left), c.byref(state))
+            states = [c.cast(state, c.POINTER(W))[i] for i in range(items.value)] if state else []
+            shape(FULL in states)
+            X.XMapWindow(display, mine)
+            X.XSetInputFocus(display, mine, 1, 0)
+        elif kind == MAP_REQUEST: X.XMapWindow(display, event[5])
+        elif kind == CLIENT_MESSAGE and event[4] == mine and event[5] == STATE and FULL in (event[8], event[9]):
+            wanted += 1
+            shape(event[7] == 1 or event[7] == 2 and not full)
+    X.XSync(display, 0)
+
+
+def shape(whole):
+    global full
+    full = whole
+    now = W(FULL)
+    X.XChangeProperty(display, mine, STATE, 4, 32, 0, c.byref(now), 1 if whole else 0)
+    X.XMoveResizeWindow(display, mine, *((0, 0, 1920, 1080) if whole else small))
+
+
+def seen(width, height):
+    """4:3 in the middle, black beside it"""
+    global part, size
+    part, size = mine, (width, height)
+    wide = min(1, height * 4 / 3 / width)
+    return place(mine)[2:] == (width, height) and min(light(0.5, 0.5), light(0.5 - wide * 0.45, 0.5)) > 100 and (wide > 0.9 or light(0.5 - wide * 0.55, 0.5) < 10)
+
+
+work_off, full, CLIENT_MESSAGE = manage, False, 33
+X.XGetWindowProperty.argtypes = [P, W, W, c.c_long, c.c_long, I, W, P, P, P, P, P]
+X.XSelectInput(display, root, SUBSTRUCTURE_REDIRECT | 1 << 19)
+for how, options in ("own", ["--windowed"]), ("own-full", []):
+    mine, wanted = None, 0
+    copy = start(how, "200 key F11\n500 key F11\n900 report\n", None, *options)
+    begins = (800, 600) if options else (1920, 1080)
+    then = (1920, 1080) if options else (800, 600)
+    check(until(lambda: mine and seen(*begins)), f"{how}: starts at {begins}, {mine and place(mine)}")
+    check(until(lambda: seen(*then)), f"{how}: F11 makes it {then}, {mine and place(mine)}")
+    check(until(lambda: seen(*begins)), f"{how}: F11 makes it {begins} again, {mine and place(mine)}")
+    check(wanted == 2 or wanted == 3 and not options, f"{how}: asks twice, not {wanted} times")  # once more when it starts so
+    if options:
+        for width, height in (400, 300), (1500, 500), (640, 900):
+            X.XMoveResizeWindow(display, mine, 50, 50, width, height)
+            check(until(lambda: seen(width, height), 10), f"{how}: follows to {width}x{height}: {place(mine)}")
+    status, took = over(copy)
+    check(status == 0 and took < 5 * slower, f"{how}: told to end: {status} after {took:.1f} s")
 print(passed, failed)

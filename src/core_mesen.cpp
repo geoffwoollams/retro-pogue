@@ -209,7 +209,7 @@ private:
     nes.LightDetectionRadius = 3;
     nes.ConsoleType = disk ? NesConsoleType::Hvc001 : NesConsoleType::Nes001;
     std::fill(std::begin(nes.ChannelVolumes), std::end(nes.ChannelVolumes), 100u);
-    std::fill(std::begin(nes.ChannelPanning), std::end(nes.ChannelPanning), 100u);
+    std::fill(std::begin(nes.ChannelPanning), std::end(nes.ChannelPanning), 0u); // the middle
     std::copy(std::begin(NesColours), std::end(NesColours), nes.UserPalette);
     nes.Port1.Type = nes.Port2.Type = ControllerType::NesController;
     nes.Port1.Keys = Keys(0), nes.Port2.Keys = Keys(1), nes.ExpPort.Keys = Keys(2);

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests dist/retro-pogue with small games of its own (tests/games.py): no real games, no window, no sound, no graphics card. About a minute.
-# usage: tests/run.sh    SLOWER=N gives everything N times as long. What it made stays in build/tests/ to look at.
+# usage: tests/run.sh    SLOWER=N gives everything N times as long. What it made stays in build/tests/ to look at, or in build/NAME/
+# with WORK=NAME: two at once need a name each.
 cd "$(dirname "$0")/.." || exit 1
 # a network of its own, where nobody else is found, and no graphics card, whatever a driver tries
 if [ -z "$RETRO_TEST_ALONE" ] && unshare --map-current-user --keep-caps -mn true 2> /dev/null; then
@@ -9,7 +10,7 @@ if [ -z "$RETRO_TEST_ALONE" ] && unshare --map-current-user --keep-caps -mn true
     for each in /dev/nvidia*; do [ ! -c "$each" ] || mount --bind /dev/null "$each" || exit 1; done
     exec "$0" "$@"' tests/run.sh "$@"
 fi
-work=$PWD/build/tests program=${RETRO_POGUE:-$PWD/dist/retro-pogue} slower=${SLOWER:-1}
+work=$PWD/build/${WORK:-tests} program=${RETRO_POGUE:-$PWD/dist/retro-pogue} slower=${SLOWER:-1}
 core=${CORE_TEST:-$PWD/build/release/core-test}
 rm -rf "$work"; mkdir -p "$work/games"
 # no way to the real desktop, its D-Bus or its speakers, whatever a driver tries
@@ -443,6 +444,7 @@ $meets
     grep -q "4 players\|of 4" "$work"/four-?/data/log.txt && ok || bad "four never play together"
     for n in 1 2 3 4; do ended merged-$n 0; linked merged-$n; done
     grep -q "another group has room" "$work"/merged-?/data/log.txt && grep -q "4 players" "$work"/merged-?/data/log.txt && ok || bad "two groups stay apart"
+    for n in 1 2; do without hostile-$n "together: 127.0.0.1:47735"; done # the strangers' own address: never taken for a player's
     local sent heard; read -r sent _ heard _ < "$work/stranger"; [ "$sent" -gt 1000 ] && [ "$heard" -gt 0 ] && ok || bad "strangers: $sent sent, $heard heard"
 }
 

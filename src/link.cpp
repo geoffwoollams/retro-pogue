@@ -27,7 +27,7 @@ namespace {
 
 // Two that don't have the same number here don't see each other. It goes up with every change to the messages, and with
 // every change to how a console is emulated, as all computers have to do exactly the same
-constexpr uint16_t VERSION = 1;
+constexpr uint16_t VERSION = 2;
 constexpr uint64_t MARK = 0x4B4E494C4F525421; // "!TROLINK"
 
 constexpr uint64_t CALL_EVERY = 250, TELL_EVERY = 30, SAY_EVERY = 400; // milliseconds: to everyone; to the others while it begins; and later
@@ -49,6 +49,7 @@ constexpr uint32_t CHECK_EVERY = 64;        // frames between two looks whether 
 constexpr int MOST_TRIES = 5;               // to bring them together again
 constexpr int MOST_MEMBERS = 8;
 constexpr size_t MOST_CALLERS = 64;
+constexpr int MOST_ANSWERS = 1000;           // to greetings, in CALL_EVERY
 constexpr uint64_t FORGET = 3'000;           // one that calls no more
 
 enum class Kind : uint8_t { Hello = 1, Join, Status, Report, Data, Got, Input, Bundle, Bye };
@@ -87,6 +88,7 @@ struct Caller // one that says hello
   uint8_t open = 0; // controllers or consoles it has room for
   uint8_t ports = 1;
   uint64_t answered = 0;
+  uint64_t word = 0; // what it wants to hear back
 };
 
 struct Member
@@ -111,6 +113,8 @@ struct Member
 Host s_host;
 bool s_on, s_cable, s_share, s_runs = true;
 uint64_t s_id, s_family, s_called, s_told, s_since;
+uint64_t s_secret; // nobody else knows it
+int s_answers;
 std::map<uint64_t, Caller> s_callers;
 std::set<uint64_t> s_written; // what was written down once
 int s_most = 0;                           // controllers, or consoles
@@ -302,18 +306,31 @@ int PortsTaken()
 
 bool Wants() { return s_on && s_runs && (s_cable ? s_linked || (*s_host.core)->WantsCable() : s_share); }
 
-net::Writer Greeting()
+// What only one who gets the messages for that address can know. A copy is believed there once it says it back: so nobody else can take
+// its place by repeating its greetings
+uint64_t Word(const net::Address& to, uint64_t id)
+{
+  const uint64_t about[] = {to.sin_addr.s_addr, to.sin_port, id};
+  return Sum(about, sizeof about, s_secret);
+}
+
+// To all, or to one with its word and this one's
+net::Writer Greeting(uint64_t word = 0, uint64_t back = 0)
 {
   net::Writer hello = Start(Kind::Hello, nullptr);
   hello.Put(s_family).Put(uint8_t(s_cable)).Put(uint8_t(s_host.setup.system == System::GameBoyColor ? System::GameBoy : s_host.setup.system));
   PutKey(hello, MyGame());
   hello.Put(s_linked ? (s_leads ? s_id : s_leader) : uint64_t(0)).Put(uint8_t(Wants()));
   const bool open = !s_linked || (s_leads && s_phase == Phase::Run);
-  hello.Put(uint8_t(open ? std::max(s_most - PortsTaken(), 0) : 0)).Put(s_me.ports);
+  hello.Put(uint8_t(open ? std::max(s_most - PortsTaken(), 0) : 0)).Put(s_me.ports).Put(word).Put(back);
   return hello;
 }
 
-void Call() { net::SendToAll(Greeting().data); }
+void Call()
+{
+  s_answers = 0;
+  net::SendToAll(Greeting().data);
+}
 
 void SayBye(const Way& way, uint64_t key)
 {
@@ -802,7 +819,7 @@ void Look() // whom to join
   if (s_joining != best->id) s_joining = best->id, s_joining_since = now;
   net::Writer join = Start(Kind::Join, &best->way);
   PutKey(join, MyGame());
-  join.Put(s_me.ports);
+  join.Put(s_me.ports).Put(best->word);
   net::Send(best->way.at, join.data);
 }
 
@@ -826,9 +843,18 @@ void ReadHello(net::Reader& from, uint64_t id, const net::Address& at, uint32_t 
   caller.game = GetKey(from);
   caller.leader = from.Get<uint64_t>();
   caller.wants = from.Get<uint8_t>(), caller.open = from.Get<uint8_t>(), caller.ports = from.Get<uint8_t>();
+  caller.word = from.Get<uint64_t>();
+  const uint64_t back = from.Get<uint64_t>();
   if (!from.Good() || family != s_family || cable != s_cable) return;
   if (system != (s_host.setup.system == System::GameBoyColor ? System::GameBoy : s_host.setup.system)) return;
-  if (!s_callers.count(id) && s_callers.size() >= MOST_CALLERS)
+  const auto old = s_callers.find(id);
+  const bool fresh = old == s_callers.end(), same = !fresh && net::Same(old->second.way.at, at), told = back == Word(at, id);
+  // Another way to one that is known, and no better
+  if (!fresh && !same && Now() - old->second.way.heard < NEARER_WAY && net::Nearness(at) <= net::Nearness(old->second.way.at)) return;
+  // It hasn't heard from here yet, at that address, or has forgotten it. (To all it says the same for ever, also to those it knows)
+  if (!told && (!same || caller.word) && s_on && ++s_answers <= MOST_ANSWERS) net::Send(at, Greeting(Word(at, id), caller.word).data);
+  if (!told && !same) return;
+  if (fresh && s_callers.size() >= MOST_CALLERS)
   {
     // Those that no longer call make room: made-up ones would keep everyone else out
     for (auto it = s_callers.begin(); it != s_callers.end();)
@@ -839,8 +865,10 @@ void ReadHello(net::Reader& from, uint64_t id, const net::Address& at, uint32_t 
   caller.id = id;
   caller.way = known.way;
   caller.answered = known.answered;
+  if (!caller.word) caller.word = known.word;
   known = caller;
   Heard(&known.way, at, stamp, 0, 0xFFFF);
+  if (!same) net::Send(at, Greeting(Word(at, id), caller.word).data);
   // It may know this address, and not be found itself. Never more than an answer, as its own may be made up
   const uint64_t now = Now();
   if (!s_on || net::Nearness(at) || (known.answered && now - known.answered < ANSWER_EVERY)) return;
@@ -919,14 +947,15 @@ void Read(const std::vector<uint8_t>& message, const net::Address& at)
   {
     const GameKey game = GetKey(from);
     const int ports = from.Get<uint8_t>();
+    const uint64_t back = from.Get<uint64_t>();
     const auto caller = s_callers.find(id);
-    if (!from.Good() || ports < 1 || ports > s_most || caller == s_callers.end()) return;
+    if (!from.Good() || ports < 1 || ports > s_most || back != Word(at, id) || caller == s_callers.end()) return;
     Heard(&caller->second.way, at, stamp, echo, held);
     return AddMember(at, id, game, ports, caller->second.way);
   }
   if (kind == Kind::Status)
   {
-    if (!s_linked && id != s_joining) return;
+    if (!s_linked && (id != s_joining || !s_callers.count(id) || !net::Same(s_callers[id].way.at, at))) return;
     Way* const way = s_linked ? &s_to_leader : &s_callers[id].way;
     if (s_linked && (s_leads || id != s_leader)) return;
     net::Reader peek = from;
@@ -1021,6 +1050,7 @@ void Open(const Host& host)
   s_on = s_cable ? On("link_cable") : Get("play_together") != "off";
   s_share = !s_cable && Get("play_together") == "on";
   s_id = Random();
+  s_secret = Random();
   s_me.id = s_id;
   s_me.ports = uint8_t(s_cable ? 1 : std::clamp(host.players, 1, std::max(s_most - 1, 1)));
   // Copies that Pogue shows beside each other are for each other

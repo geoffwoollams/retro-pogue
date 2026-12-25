@@ -26,7 +26,7 @@ protected:
 
   bool Load(std::string* why) override
   {
-    std::vector<u8> game = setup_.game;
+    std::vector<u8> game = *setup_.game;
     lists::Nintendo64 list;
     const nall::string about = list.analyze(game);
     auto document = nall::BML::unserialize(about);
@@ -58,6 +58,7 @@ protected:
     n64::vulkan.load(root_);
     if (!n64::vulkan.implementation) return *why = "Vulkan: no graphics card can draw for this console", false;
     if (auto slot = root_->find<ares::Node::Port>("Cartridge Slot")) slot->allocate(), slot->connect();
+    cartridge_pak_->remove(cartridge_pak_->read("program.rom")); // the cartridge has its own copy now
     for (int i = 0; i < PORTS; ++i)
     {
       const nall::string number{i + 1};

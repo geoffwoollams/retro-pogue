@@ -635,7 +635,7 @@ int Play(const Launch& launch)
 
   CoreSetup setup;
   setup.system = r.game.system;
-  setup.game = std::move(r.game.contents);
+  setup.game = AsContents(std::move(r.game.contents));
   setup.battery = battery::Read();
   setup.region = r.game.region;
   setup.look = Get("game_boy_colors");

@@ -233,7 +233,7 @@ bool SetupOf(const GameKey& game, CoreSetup* setup)
     if (read.system != it->second.system || !SameGame({{read.hash[0], read.hash[1]}}, game)) return false;
     *setup = {};
     setup->system = read.system;
-    setup->game = std::move(read.contents);
+    setup->game = AsContents(std::move(read.contents));
   }
   setup->look = LOOKS[game.look % std::size(LOOKS)];
   setup->region = REGIONS[game.region % std::size(REGIONS)];

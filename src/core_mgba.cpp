@@ -130,17 +130,17 @@ public:
     rumble_.d.setRumble = [](mRumbleIntegrator* rumble, float value) { reinterpret_cast<Shaker*>(rumble)->value = value; };
     core_->setPeripheral(core_, mPERIPH_RUMBLE, &rumble_.d.d);
 
-    VFile* const game = VFileFromConstMemory(game_.data(), game_.size());
+    VFile* const game = VFileFromConstMemory(game_->data(), game_->size());
     if (!game || !core_->loadROM(core_, game))
     {
       if (game) game->close(game);
       *why = "the game can't be read";
       return false;
     }
-    if (!Advance() && game_.size() > 0x147)
+    if (!Advance() && game_->size() > 0x147)
     {
       static const uint8_t with[] = {0x03, 0x06, 0x09, 0x0D, 0x0F, 0x10, 0x13, 0x1B, 0x1E, 0x22, 0xFC, 0xFD, 0xFE, 0xFF};
-      keeps_ = std::find(std::begin(with), std::end(with), game_[0x147]) != std::end(with);
+      keeps_ = std::find(std::begin(with), std::end(with), (*game_)[0x147]) != std::end(with);
     }
     battery_ = VFileMemChunk(setup.battery.empty() ? nullptr : setup.battery.data(), setup.battery.size());
     if (!battery_ || !core_->loadSave(core_, battery_))
@@ -489,7 +489,7 @@ private:
   };
 
   System system_;
-  std::vector<uint8_t> game_;
+  Contents game_;
   mCore* core_ = nullptr;
   VFile* battery_ = nullptr; // the core closes it
   bool keeps_ = true;        // the cartridge has one

@@ -74,10 +74,14 @@ public:
   virtual bool WantsCable() { return false; }
 };
 
+// A game's contents, up to 64 MB: there once, however many consoles and setups have it
+using Contents = std::shared_ptr<const std::vector<uint8_t>>;
+inline Contents AsContents(std::vector<uint8_t>&& contents) { return std::make_shared<const std::vector<uint8_t>>(std::move(contents)); }
+
 struct CoreSetup
 {
   System system = System::None;
-  std::vector<uint8_t> game;
+  Contents game;
   std::vector<uint8_t> battery; // empty: a new one
   std::vector<uint8_t> bios;    // empty: none
   std::string region;           // Europe, America, Japan, or empty

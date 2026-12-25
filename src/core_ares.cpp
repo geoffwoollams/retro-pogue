@@ -40,7 +40,7 @@ bool Ares::Start(const CoreSetup& setup, std::string* why)
 
 bool Ares::SameGame(const Ares& other) const
 {
-  return setup_.system == other.setup_.system && setup_.region == other.setup_.region && setup_.game == other.setup_.game;
+  return setup_.system == other.setup_.system && setup_.region == other.setup_.region && (setup_.game == other.setup_.game || *setup_.game == *other.setup_.game);
 }
 
 // The other's console, with all that is plugged into it, for a state of this one's

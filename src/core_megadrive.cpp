@@ -25,7 +25,7 @@ protected:
 
   bool Load(std::string* why) override
   {
-    std::vector<u8> game = setup_.game;
+    std::vector<u8> game = *setup_.game;
     lists::MegaDrive list;
     const nall::string about = list.analyze(game);
     auto document = nall::BML::unserialize(about);

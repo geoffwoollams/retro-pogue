@@ -104,11 +104,11 @@ int main(int argc, char** argv)
   for (int i = 0; i < players; ++i)
   {
     Problem problem;
-    const Game game = ReadGame(paths[size_t(i) % paths.size()], &problem);
+    Game game = ReadGame(paths[size_t(i) % paths.size()], &problem);
     if (game.system == System::None) return Die(problem.code + ": " + problem.message);
     if (!i) std::printf("%s, %s, %s, %s\n", game.id.c_str(), game.name.c_str(), SystemName(game.system), game.region.c_str());
     CoreSetup setup;
-    setup.system = game.system, setup.game = game.contents, setup.region = game.region, setup.look = "color", setup.time = 1'700'000'000;
+    setup.system = game.system, setup.game = AsContents(std::move(game.contents)), setup.region = game.region, setup.look = "color", setup.time = 1'700'000'000;
     if (size_t(i) < saves.size()) setup.battery = saves[size_t(i)];
     setups.push_back(setup);
   }

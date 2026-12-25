@@ -46,8 +46,8 @@ public:
 
   bool Start(const CoreSetup& setup, std::string* why)
   {
-    const bool disk = setup.system == System::Nes && setup.game.size() > 16 &&
-                      (!std::memcmp(setup.game.data(), "FDS\x1A", 4) || !std::memcmp(setup.game.data(), "\1*NINTENDO-HVC*", 15));
+    const bool disk = setup.system == System::Nes && setup.game->size() > 16 &&
+                      (!std::memcmp(setup.game->data(), "FDS\x1A", 4) || !std::memcmp(setup.game->data(), "\1*NINTENDO-HVC*", 15));
     FirmwareHelper::Fds = setup.bios;
     if (disk && setup.bios.size() != 0x2000)
     {
@@ -58,7 +58,7 @@ public:
     emulator_.GetBatteryManager()->All = UnpackSaves(setup.battery, Main());
     SetTime(setup.time, setup.time_offset);
     const char* const name = disk ? "game.fds" : system_ == System::Nes ? "game.nes" : system_ == System::Snes ? "game.sfc" : "game.sms";
-    VirtualFile game(setup.game.data(), setup.game.size(), name);
+    VirtualFile game(setup.game->data(), setup.game->size(), name);
     if (!emulator_.LoadRom(game, system_ == System::Nes ? ConsoleType::Nes : system_ == System::Snes ? ConsoleType::Snes : ConsoleType::Sms))
     {
       *why = "the game can't be read";

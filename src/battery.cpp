@@ -45,10 +45,11 @@ bool Finish()
   if (s_writing.get())
   {
     s_written = s_being_written;
+    s_rest = 0;
     return true;
   }
   Log("error the game's save can't be written");
-  s_rest = PATIENCE;
+  s_rest = PATIENCE, s_since = 0;
   return false;
 }
 
@@ -115,7 +116,7 @@ void Update(Core& core)
 {
   if (s_writing.valid() && s_writing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) Finish();
   if (s_held || ++s_frame % EVERY) return;
-  if (s_rest) --s_rest;
+  if (s_rest) --s_rest; // a full disk isn't tried again at once. (The menu and the end do)
   Bytes now = core.Battery();
   if (now != s_seen)
   {
@@ -124,16 +125,15 @@ void Update(Core& core)
     s_quiet = 0;
   }
   else if (s_quiet < QUIET) ++s_quiet;
-  if (!Wanted())
+  if (!Wanted() || s_rest)
   {
     s_since = 0;
-    s_whole = true;
+    if (!s_rest || s_quiet >= QUIET) s_whole = true;
     return;
   }
   if (++s_since < PATIENCE && s_quiet < QUIET) return;
   s_whole = true;
-  // A full disk isn't tried again at once. (The menu and the end do)
-  if (!s_writing.valid() && !s_rest) Write(), s_since = 0;
+  if (!s_writing.valid()) Write(), s_since = 0;
 }
 
 bool Flush(Core& core)

@@ -33,6 +33,8 @@ namespace {
 constexpr uint64_t SECOND = 1'000'000'000;
 constexpr int TOGETHER = 1;           // the menu's item
 constexpr uint64_t MOUSE_IDLE = 3000; // milliseconds
+constexpr uint64_t PAUSED_FRAME = 8'000'000; // nanoseconds: the least between two pictures of the menu
+constexpr uint64_t PRECISELY = 2'000'000; // nanoseconds: the end of a wait that has to be right
 
 std::string s_hang; // for tests: where the main thread gets stuck, as by a mistake in the core or a driver
 int s_hang_seconds; // 0: for ever
@@ -311,6 +313,8 @@ void Pace()
   if (now > r.due + 4 * period) r.due = now;
   if (r.vsync) return;
   link::Rest(r.due);
+  // SDL's precise wait wakes up every millisecond, so only the end is left to it
+  if (const uint64_t then = SDL_GetTicksNS(); then + PRECISELY < r.due) SDL_DelayNS(r.due - then - PRECISELY);
   if (const uint64_t then = SDL_GetTicksNS(); then < r.due) SDL_DelayPrecise(r.due - then);
 }
 
@@ -487,6 +491,23 @@ bool WantsOut(uint64_t stuck)
   return false;
 }
 
+// While nothing moves but the menu. A controller's stick or a mouse can have a thousand events a second, and each would be a picture;
+// and with a controller SDL's own wait looks every millisecond
+void WaitPaused(int milliseconds)
+{
+  static uint64_t shown;
+  uint64_t now = SDL_GetTicksNS();
+  if (now < shown + PAUSED_FRAME) SDL_DelayNS(shown + PAUSED_FRAME - now);
+  SDL_Event event;
+  bool found = false;
+  if (!SDL_HasGamepad()) found = SDL_WaitEventTimeout(&event, milliseconds);
+  else
+    for (const uint64_t until = SDL_GetTicksNS() + uint64_t(milliseconds) * 1'000'000; !(found = SDL_PollEvent(&event)) && (now = SDL_GetTicksNS()) < until;)
+      SDL_DelayNS(std::min(PAUSED_FRAME, until - now));
+  if (found) DoEvent(event);
+  shown = SDL_GetTicksNS();
+}
+
 void Loop()
 {
   bool turn = true;
@@ -501,7 +522,7 @@ void Loop()
     {
       // Nothing moves but the menu
       const int32_t change = pogue_overlay_next_change(r.overlay);
-      if (SDL_WaitEventTimeout(&event, script::Active() ? 15 : change < 0 ? 100 : std::clamp(change, 8, 100))) DoEvent(event);
+      WaitPaused(script::Active() ? 15 : change < 0 ? 100 : std::clamp(change, 8, 100));
     }
     while (SDL_PollEvent(&event)) DoEvent(event);
     pogue_overlay_sdl3_update(r.helper);

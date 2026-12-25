@@ -348,6 +348,11 @@ int main(int argc, char** argv)
           // Every kind of cartridge, with sizes that are right for each
           if (setups[0].system == System::Nes && random() % 2) bad[4] = 2, bad[5] = 1, bad[7] = uint8_t((bad[7] & 0xF0) | 8), bad[8] &= 0xF3, bad[9] = 0;
           if (random() % 4 == 0) bad.resize(1024 + random() % (bad.size() - 1024));
+          // As a file first, whether or not it is still taken for a game
+          const std::string file = (fs::temp_directory_path() / ("heads-" + std::to_string(getpid()) + fs::path(paths[0]).extension().string())).string();
+          Problem problem;
+          if (WriteFile(file, bad.data(), bad.size())) ReadGame(file, &problem);
+          std::remove(file.c_str());
           CoreSetup setup = setups[0];
           setup.game = AsContents(std::move(bad));
           std::string why;

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
 #include <set>
 
 namespace pogue {
@@ -361,9 +362,17 @@ void Recognise(Bytes data, const std::string& file_name, Game* game)
   uint8_t digest[20];
   sha1Buffer(data.data() + apart, data.size() - apart, digest);
   game->id = std::string(Words(game->system)->id) + "-" + Hex(digest, 8);
-  sha1Buffer(data.data(), data.size(), digest);
+  if (apart) sha1Buffer(data.data(), data.size(), digest);
   std::memcpy(game->hash, digest, sizeof game->hash);
   game->contents = std::move(data);
+}
+
+// Without reading all of it: the files of a disc are often as large as an archive can be. One that can't be read is left to ReadFile
+bool ArchiveBegins(const fs::path& path)
+{
+  Bytes start(64);
+  std::ifstream file(path, std::ios::binary);
+  return !file.read(reinterpret_cast<char*>(start.data()), std::streamsize(start.size())) || IsArchive(start);
 }
 
 void Folder(const fs::path& folder, int depth, std::vector<fs::path>* files)
@@ -406,6 +415,11 @@ Game ReadGame(const fs::path& path, Problem* problem)
   if (size > LARGEST_FILE || size < 22)
   {
     *problem = size < 22 ? Problem{"damaged", "the file is empty, or nearly: " + path.string()} : NOT_A_GAME;
+    return game;
+  }
+  if (size > LARGEST + COPIER_HEADER && !ArchiveBegins(path))
+  {
+    *problem = NOT_A_GAME;
     return game;
   }
   auto file = ReadFile(path, LARGEST_FILE);

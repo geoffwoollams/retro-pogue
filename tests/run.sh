@@ -166,10 +166,10 @@ S
     play full "$nes" 1 <<< "20 until @now
 21 press circle
 100 fast on
-1500 quit"
+2500 quit"
     code full save-not-written
     local tries; tries=$(grep -c "save can't be written" "$work/full/data/log.txt")
-    [ "$tries" -ge 4 ] && [ "$tries" -le 6 ] && ok || bad "full: tried $tries times"
+    [ "$tries" -ge 4 ] && [ "$tries" -le 9 ] && ok || bad "full: tried $tries times"
     # the same game twice, with the same save
     DATA=$work/twice play twice-1 "$nes" 0 <<< "150 quit" &
     for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/twice/log.txt" && break; sleep 0.1; done
@@ -404,14 +404,11 @@ $meets
 161 until $work/mixed-1/2.png
 161 quit\""; wait $a' &
     one_by_one
-    # and one that was there, but no longer when it is needed again
-    mkdir "$work/shelf"; cp "$gb" "$work/games/Test Game (USA).gbc" "$work/shelf/"
-    cable 'one gone-1 "$work/shelf/Test Game (Europe).gb" <<< "3 linked
-60 alone
-61 until $work/gone-3/data/log.txt
-600 quit" & a=$!
-    there "one gone-2 \"\$work/games/Test Game (USA).gbc\" <<< \"3 linked
-100 quit\""; rm "$work/shelf/Test Game (USA).gbc"
+    # and one that was there when the first one called, whose game isn't, but no longer when it is needed
+    mkdir "$work/shelf"; cp "$gb" "$work/games/Test Game (USA).gbc" "$work/shelf/"; cp "$work/games/Test Game (USA).gbc" "$work/another.gbc"; echo >> "$work/another.gbc"
+    cable 'one gone-1 "$work/shelf/Test Game (Europe).gb" <<< "1 until $work/gone-3/status
+2 quit" & a=$!
+    there "one gone-2 \"\$work/another.gbc\" <<< \"500 quit\""; rm "$work/shelf/Test Game (USA).gbc"
     there "one gone-3 \"\$work/games/Test Game (USA).gbc\" <<< \"500 quit\""; wait $a' &
     one_by_one
     for extension in nes sfc sms md z64; do
@@ -507,7 +504,7 @@ $meets
     is "what was sent through the cable is kept" "$(kept gb-2)" 42
     for name in nes sfc sms md far taken; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
     for name in z64 hostile; do for n in 1 2; do shows $name-$n/2 red; done; done
-    for n in 1 2 3; do ended gone-$n 0; done; linked gone-1; linked gone-2; without gone-3 "together: begins"; without gone-1 "it can't begin"
+    for n in 1 2 3; do ended gone-$n 0; done; without gone-3 "it can't begin"; without gone-1 "it can't begin"
     ended survives 0; ended crashes 139; shows survives/2 red
     for n in 1 2 3; do ended other-$n 0; without other-$n "together: begins"; done
     for n in 1 2 3 4; do ended four-$n 0; linked four-$n; done

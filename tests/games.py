@@ -5,7 +5,7 @@ usage: tests/games.py FOLDER
 All do the same: stripes move by a pixel each frame, red ones, and green ones from when a button was pressed (A, on the Mega Drive
 X), which the battery keeps. The Game Boy ones send it through the cable, too. The Nintendo 64 one only has the red ones.
 All but that and the SNES one sound a tone."""
-import os, struct, sys, zipfile
+import os, struct, sys, zipfile, zlib
 
 out = sys.argv[1]
 os.makedirs(os.path.join(out, "odd"), exist_ok=True)
@@ -270,5 +270,9 @@ with zipfile.ZipFile(os.path.join(out, "Packed Game (Europe).zip"), "w", zipfile
 with zipfile.ZipFile(os.path.join(out, "odd/two.zip"), "w") as pack:
     pack.writestr("One.nes", nes)
     pack.writestr("Two.gb", bytes(gb))
+# a .7z with one file, which has no name
+about = b"\x01\x04\x06\x00\x01\x09\x10\x00\x07\x0B\x01\x00\x01\x01\x00\x0C\x10\x00\x00\x05\x01\x00\x00"
+start = struct.pack("<QQI", 16, len(about), zlib.crc32(about))
+put("odd/nameless.7z", b"7z\xBC\xAF\x27\x1C\x00\x04" + struct.pack("<I", zlib.crc32(start)) + start + bytes(16) + about)
 with zipfile.ZipFile(os.path.join(out, "odd/none.zip"), "w") as pack:
     pack.writestr("read me.txt", "Nothing here.")

@@ -96,7 +96,8 @@ bool UnpackSevenZip(const std::vector<uint8_t>& archive, Wanted wanted, size_t m
   MemBufferInit(&stream, &look, const_cast<uint8_t*>(archive.data()), archive.size());
   CrcGenerateTable();
   SzArEx_Init(&all);
-  bool good = SzArEx_Open(&all, &look.s, &memory, &memory) == SZ_OK;
+  // It can be without names, which the reader doesn't expect
+  bool good = SzArEx_Open(&all, &look.s, &memory, &memory) == SZ_OK && (!all.NumFiles || all.FileNameOffsets);
   UInt32 block = 0xFFFFFFFF;
   Byte* unpacked = nullptr;
   size_t unpacked_size = 0;
@@ -109,6 +110,12 @@ bool UnpackSevenZip(const std::vector<uint8_t>& archive, Wanted wanted, size_t m
     SzArEx_GetFileNameUtf16(&all, i, text.data());
     const std::string name = Utf8(text);
     if (!wanted(name, size)) continue;
+    // Sizes of the files before it that come out as a place outside of what was packed together
+    if (const UInt32 folder = all.FileToFolder[i]; folder != 0xFFFFFFFF && all.UnpackPositions[i] - all.UnpackPositions[all.FolderToFile[folder]] > MOST_AT_ONCE)
+    {
+      good = false;
+      break;
+    }
     size_t at = 0, got = 0;
     good = SzArEx_Extract(&all, &look.s, i, &block, &unpacked, &unpacked_size, &at, &got, &memory, &memory) == SZ_OK && got == size;
     if (good) files->push_back({name, std::vector<uint8_t>(unpacked + at, unpacked + at + got)});

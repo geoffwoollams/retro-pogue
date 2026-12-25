@@ -1,0 +1,13 @@
+Sizes in a file's header that don't fit into 32 bits together are too large, and not small.
+
+--- a/Core/NES/Loaders/iNesLoader.cpp
++++ b/Core/NES/Loaders/iNesLoader.cpp
+@@ -77,7 +77,7 @@
+ 		romData.Error = true;
+ 	}
+ 
+-	if(prgSize + chrSize > dataSize) {
++	if((uint64_t)prgSize + chrSize > dataSize) {
+ 		//Invalid rom file
+ 		MessageManager::Log("[iNes] Invalid file (file length does not match header information) - load operation cancelled.");
+ 		romData.Error = true;

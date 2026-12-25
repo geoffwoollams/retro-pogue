@@ -135,6 +135,8 @@ nes = b"NES\x1A\x02\x01\x02\x00" + bytes(8) + placed(0x8000, {
         4C 34 80
     """), 0x7FFA: b"\x00\x80\x00\x80\x00\x80"}) + placed(0x2000, {0: b"\xF0" * 8})
 put("Test Game (Europe).nes", nes)
+# 2 GB of program and as much of pictures, by its header: together that is 0 in 32 bits
+put("odd/sizes.nes", b"NES\x1A\x7C\x7C\x00\x08\x00\xFF" + nes[10:])
 
 # ---- SNES: LoROM, 8 KB with a battery
 snes = placed(0x8000, {

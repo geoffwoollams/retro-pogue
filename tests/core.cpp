@@ -7,6 +7,7 @@
 //   twin                from here on a second copy runs along, both from the same state, and must stay the same to the last byte. With
 //                       --state-every it saves and loads its state all the time, and must stay the same to the player
 //   hash                prints one of the state and the picture
+//   heads N SEED        so many copies of the game with a damaged header; none may end it
 //   write FILE          what the battery keeps (of the first console)
 #include "../src/games.h"
 
@@ -324,6 +325,45 @@ int main(int argc, char** argv)
         if (WIFSIGNALED(status)) ++ended, std::printf("seed %u: signal %d\n", seed + unsigned(i), WTERMSIG(status));
       }
       std::printf("damaged states: %d of %d were taken, %d ended it\n", loaded, count, ended);
+    }
+    else if (what == "heads")
+    {
+      const std::map<System, std::pair<size_t, size_t>> where = {{System::Nes, {4, 16}}, {System::Snes, {0x7FB0, 0x7FE0}}, {System::GameBoy, {0x134, 0x150}},
+        {System::GameBoyColor, {0x134, 0x150}}, {System::GameBoyAdvance, {0xA0, 0xC0}}, {System::MegaDrive, {0x100, 0x200}}, {System::MasterSystem, {0x7FF0, 0x8000}}};
+      const int count = std::atoi(next().c_str());
+      const unsigned seed = unsigned(std::atoi(next().c_str()));
+      if (!where.count(setups[0].system)) return Die("not for this console");
+      const auto [first, last] = where.at(setups[0].system);
+      int started = 0, ended = 0;
+      for (int i = 0; i < count; ++i)
+      {
+        std::fflush(stdout);
+        const pid_t child = fork();
+        if (!child)
+        {
+          alarm(20);
+          std::mt19937 random(seed + unsigned(i));
+          std::vector<uint8_t> bad = *setups[0].game;
+          for (int n = 1 << random() % 5; n > 0; --n) bad[first + random() % (last - first)] = random() % 3 ? uint8_t(random()) : 0xFF;
+          // Every kind of cartridge, with sizes that are right for each
+          if (setups[0].system == System::Nes && random() % 2) bad[4] = 2, bad[5] = 1, bad[7] = uint8_t((bad[7] & 0xF0) | 8), bad[8] &= 0xF3, bad[9] = 0;
+          if (random() % 4 == 0) bad.resize(1024 + random() % (bad.size() - 1024));
+          CoreSetup setup = setups[0];
+          setup.game = AsContents(std::move(bad));
+          std::string why;
+          one.cores.clear();
+          const auto core = MakeCore(setup, &why);
+          for (int n = 0; n < 5 && core; ++n) core->RunFrame(Pads{});
+          std::vector<uint8_t> state;
+          if (core) core->SaveState(&state), core->Battery();
+          _exit(core ? 0 : 1);
+        }
+        int status = 0;
+        waitpid(child, &status, 0);
+        started += WIFEXITED(status) && !WEXITSTATUS(status);
+        if (WIFSIGNALED(status) || WEXITSTATUS(status) > 1) ++ended, std::printf("seed %u: status %d\n", seed + unsigned(i), status);
+      }
+      std::printf("damaged headers: %d of %d started, %d ended it\n", started, count, ended);
     }
     else if (what == "write")
     {

@@ -73,6 +73,13 @@ part_info() {
     for each in empty.gb:damaged short.nes:damaged zeros.nes:not-a-game noise.sfc:not-a-game noise.bin:not-a-game text.gba:not-a-game noise.zip:damaged none.zip:not-a-game two.zip:several-games nothing.nes:missing; do
         info "odd/${each%:*}" 'd["error"]["code"]' "${each#*:}"
     done
+    # what is too large for a game: a disc's file isn't one, and an archive can have one beside such a file
+    truncate -s 80M "$work/large.bin"
+    python3 -I -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[2], "w") as pack: pack.writestr("film.mpg", bytes(80 << 20)), pack.write(sys.argv[1], "Large Game (Europe).nes")' "$nes" "$work/large.zip"
+    "$program" info "$work/large.bin" > "$work/info.json"; is "a large file" "$(json "$work/info.json" 'd["error"]["code"]')" not-a-game
+    "$program" info "$work/large.zip" > "$work/info.json"; is "a large archive" "$(json "$work/info.json" 'd[0]["name"], d[0]["system"]')" "('Large Game', 'nes')"
+    rm "$work"/large.*
     mkdir "$work/nothing"; "$program" info "$work/nothing" > "$work/info.json"; is "a folder without games" "$? $(cat "$work/info.json")" "0 []"
     # known before the game was ever started
     "$program" saves "$nes" > "$work/saves.json"; id=$("$program" info "$nes" | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
@@ -124,8 +131,8 @@ fast on
 160 quit
 S
     [ -s "$work/menu/menu.png" ] && ok || bad "no picture of the menu"
-    { echo "60 menu"; for i in {1..6}; do echo "$((80 + i * 12)) key Down"; done; echo "170 key Return"; echo "260 quit"; } | play picture "$nes" 0 --title "A Game"
-    [ "$(find "$work/picture" -path "*creenshot*/A Game *.png" -size +0 | wc -l)" = 1 ] && ok || bad "no screenshot from the menu"
+    { echo "60 menu"; for i in {1..6}; do echo "$((80 + i * 12)) key Down"; done; echo "170 key Return"; echo "260 quit"; } | play from-menu "$nes" 0 --title "A Game"
+    [ "$(find "$work/from-menu" -path "*creenshot*/A Game *.png" -size +0 | wc -l)" = 1 ] && ok || bad "no screenshot from the menu"
     # a game changes the rate of its sound, and it is played at that
     play rate "$(ls "$work/games/Test Game "*.gba)" 0 <<< "300 report
 301 quit"
@@ -143,6 +150,7 @@ S
     play nothing "$work/games/odd/none.zip" 1 <<< "1 quit"; code nothing not-a-game
     play missing "$work/games/odd/nothing.nes" 1 <<< "1 quit"; code missing missing
     play several "$work/games" 1 <<< "1 quit"; code several several-games
+    play sizes "$work/games/odd/sizes.nes" 1 <<< "1 quit"; code sizes core-failed
     play setting "$nes" 1 --set screen=round <<< "1 quit"; code setting bad-setting
     play setting2 "$nes" 1 --set nothing=1 <<< "1 quit"; code setting2 bad-setting
     play player "$nes" 1 --player keyboard=9 <<< "1 quit"; code player bad-player
@@ -151,6 +159,15 @@ S
     VK_DRIVER_FILES=/nonexistent play vulkan "$work/games/Test Game (Europe).z64" 1 <<< "1 quit"; code vulkan no-vulkan
     mkdir -p "$work/window"
     env SDL_VIDEO_DRIVER=nonsense RETRO_POGUE_DATA="$work/window/data" timeout $((20 * slower)) "$program" launch "$nes" > "$work/window/out" 2> /dev/null; code window no-window
+    # a save that can't be written (a folder is in its place) is tried again, but not all the time, and the game says so when it ends
+    (for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/full/data/log.txt" && break; sleep 0.1; done
+    for each in "$work"/full/data/saves/*/; do mkdir -p "$each/game.sav/x"; done; touch "$work/full/now") &
+    play full "$nes" 1 <<< "20 until @now
+21 press circle
+400 quit"
+    code full save-not-written
+    local tries; tries=$(grep -c "save can't be written" "$work/full/data/log.txt")
+    [ "$tries" -ge 1 ] && [ "$tries" -le 4 ] && ok || bad "full: tried $tries times"
     # the same game twice, with the same save
     DATA=$work/twice play twice-1 "$nes" 0 <<< "150 quit" &
     for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/twice/log.txt" && break; sleep 0.1; done
@@ -317,6 +334,10 @@ part_cores() {
         read -r left right <<< "$("$core" "$(ls "$work/games/Test Game "*".$each")" run 60 hash | grep -oP "loudest \K.*")"
         [ "$left" -gt 500 ] && [ "$left" = "$right" ] && ok || bad "$each sounds as loud as $left left and $right right"
     done
+    # nor does a damaged header end it
+    for each in gb gba nes sfc sms md; do
+        [[ $("$core" "$(ls "$work/games/Test Game "*".$each")" heads 60 1 2> /dev/null) == *", 0 ended it"* ]] && ok || bad "a damaged header ends $each"
+    done
     # a console's state may come from another computer: a damaged one ends nothing
     for each in gb gba nes sfc sms md; do
         [[ $("$core" "$(ls "$work/games/Test Game "*".$each")" run 60 damage 60 1 2> /dev/null) == *", 0 ended it"* ]] && ok || bad "a damaged state ends $each"
@@ -369,6 +390,17 @@ $meets
 170 menu
 230 press circle 2
 250 term\""; wait $a' &
+    one_by_one
+    # two games that aren't the same: each is beside the other
+    cable 'one mixed-1 "$gb" --set game_boy_colors=gray <<< "$meets
+160 shot @2.png
+161 until $work/mixed-2/2.png
+161 quit" & a=$!
+    there "one mixed-2 \"\$work/games/Test Game (USA).gbc\" <<< \"\$meets
+100 press circle
+160 shot @2.png
+161 until $work/mixed-1/2.png
+161 quit\""; wait $a' &
     one_by_one
     for extension in nes sfc sms md z64; do
         export extension; export button=circle; case $extension in sms) button=cross;; md) button=l1;; esac
@@ -444,10 +476,11 @@ $meets
 201 until $work/taken-$((3 - n))/2.png
 201 quit" & p="$p $!"; sleep $((3 * slower)); done; wait $p; kill $s; wait $s' &
     wait
-    for name in gb nes sfc sms md z64 far hostile taken; do
+    for name in gb mixed nes sfc sms md z64 far hostile taken; do
         for n in 1 2; do ended $name-$n 0; linked $name-$n; without $name-$n "went apart"; done
     done
     shows gb-1/1 light; shows gb-2/1 light; shows gb-1/2 dark; shows gb-2/2 dark; log gb-1 "not loaded while others"
+    shows mixed-1/1 light; shows mixed-2/1 red; shows mixed-1/2 dark; shows mixed-2/2 green
     # a state is the player's own console, with a cable or without: saved before, while linked and after, and loaded after or at another start
     shows gb-1/3 light; shows gb-1/4 dark; without gb-1 "error"
     DATA=$work/gb-1/data play gb-again "$gb" 0 --set game_boy_colors=gray <<< "20 load 2

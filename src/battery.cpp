@@ -28,7 +28,7 @@ fs::path s_folder;
 std::string s_path, s_draft;
 int s_lock = -1;
 Bytes s_seen, s_written, s_being_written; // as of the last look, and in the file
-int s_frame, s_quiet, s_since;
+int s_frame, s_quiet, s_since, s_rest;
 std::future<bool> s_writing;
 bool s_held;
 std::atomic<bool> s_hang, s_whole; // whether s_seen can be written by a signal handler
@@ -48,6 +48,7 @@ bool Finish()
     return true;
   }
   Log("error the game's save can't be written");
+  s_rest = PATIENCE;
   return false;
 }
 
@@ -114,6 +115,7 @@ void Update(Core& core)
 {
   if (s_writing.valid() && s_writing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) Finish();
   if (s_held || ++s_frame % EVERY) return;
+  if (s_rest) --s_rest;
   Bytes now = core.Battery();
   if (now != s_seen)
   {
@@ -130,7 +132,8 @@ void Update(Core& core)
   }
   if (++s_since < PATIENCE && s_quiet < QUIET) return;
   s_whole = true;
-  if (!s_writing.valid()) Write(), s_since = 0;
+  // A full disk isn't tried again at once. (The menu and the end do)
+  if (!s_writing.valid() && !s_rest) Write(), s_since = 0;
 }
 
 bool Flush(Core& core)

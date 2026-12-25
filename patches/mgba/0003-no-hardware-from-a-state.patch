@@ -1,0 +1,15 @@
+A state can't give a cartridge hardware that it doesn't have: its registers would be written into the game.
+
+--- a/src/gba/cart/gpio.c
++++ b/src/gba/cart/gpio.c
+@@ -536,6 +536,10 @@
+ 	hw->pinState = state->hw.pinState & 0xF;
+ 	hw->direction = state->hw.pinDirection & 0xF;
+ 	hw->devices = state->hw.devices;
++	if (hw->p->isPristine) {
++		// This cartridge has none of it, and its ROM isn't a copy that can be written to
++		hw->devices &= ~HW_GPIO;
++	}
+ 
+ 	if ((hw->devices & HW_GPIO) && hw->gpioBase) {
+ 		// TODO: This needs to update the pristine state somehow

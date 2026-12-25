@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -51,6 +52,7 @@ constexpr int MOST_MEMBERS = 8;
 constexpr size_t MOST_CALLERS = 64;
 constexpr int MOST_ANSWERS = 1000;           // to greetings, in CALL_EVERY
 constexpr uint64_t FORGET = 3'000;           // one that calls no more
+constexpr int MOST_AT_ONCE = 4096;           // messages read in one go
 
 enum class Kind : uint8_t { Hello = 1, Join, Status, Report, Data, Got, Input, Bundle, Bye };
 enum class Phase : uint8_t { Gather = 1, Scatter, Run };
@@ -180,8 +182,14 @@ bool SameGame(const GameKey& a, const GameKey& b) { return a.hash[0] == b.hash[0
 
 // ---- the others' games, for a cable between different ones. They have to be here too: a game is never sent
 
-std::map<GameKey, CoreSetup> s_games;
-std::future<std::map<GameKey, CoreSetup>> s_looking;
+struct Beside
+{
+  System system = System::None;
+  fs::path path;
+};
+std::map<GameKey, Beside> s_games; // read again when one is played: a folder can have hundreds
+std::future<std::map<GameKey, Beside>> s_looking;
+std::atomic<bool> s_enough;
 bool s_looked;
 
 bool Have(const GameKey& game)
@@ -192,21 +200,18 @@ bool Have(const GameKey& game)
     s_looked = true;
     const System system = s_host.setup.system;
     s_looking = std::async(std::launch::async, [folder = s_host.path.parent_path(), system] {
-      std::map<GameKey, CoreSetup> found;
+      std::map<GameKey, Beside> found;
       Problem problem;
       std::error_code error;
       int count = 0;
       for (const auto& entry : fs::directory_iterator(folder, fs::directory_options::skip_permission_denied, error))
       {
-        if (++count > 2000 || found.size() > 200) break;
+        if (++count > 2000 || found.size() > 200 || s_enough) break;
         if (!entry.is_regular_file(error) || !LooksLikeGame(entry.path())) continue;
-        Game game = ReadGame(entry.path(), &problem);
+        const Game game = ReadGame(entry.path(), &problem);
         const bool advance = system == System::GameBoyAdvance;
         if (!MostOnCable(game.system) || (game.system == System::GameBoyAdvance) != advance) continue;
-        CoreSetup setup;
-        setup.system = game.system;
-        setup.game = std::move(game.contents);
-        found[{{game.hash[0], game.hash[1]}, 0, 0}] = std::move(setup);
+        found[{{game.hash[0], game.hash[1]}, 0, 0}] = {game.system, entry.path()};
       }
       return found;
     });
@@ -215,15 +220,25 @@ bool Have(const GameKey& game)
   return s_games.count(game);
 }
 
-CoreSetup SetupOf(const GameKey& game)
+// False if the game has gone, or is another one now
+bool SetupOf(const GameKey& game, CoreSetup* setup)
 {
-  CoreSetup setup = s_host.setup;
+  *setup = s_host.setup;
   if (!SameGame(game, MyGame()))
-    if (const auto it = s_games.find(game); it != s_games.end()) setup = it->second;
-  setup.look = LOOKS[game.look % std::size(LOOKS)];
-  setup.region = REGIONS[game.region % std::size(REGIONS)];
-  setup.battery.clear();
-  return setup;
+  {
+    const auto it = s_games.find(game);
+    if (it == s_games.end()) return false;
+    Problem problem;
+    Game read = ReadGame(it->second.path, &problem);
+    if (read.system != it->second.system || !SameGame({{read.hash[0], read.hash[1]}}, game)) return false;
+    *setup = {};
+    setup->system = read.system;
+    setup->game = std::move(read.contents);
+  }
+  setup->look = LOOKS[game.look % std::size(LOOKS)];
+  setup->region = REGIONS[game.region % std::size(REGIONS)];
+  setup->battery.clear();
+  return true;
 }
 
 // ---- messages
@@ -458,8 +473,9 @@ bool Build(const std::vector<uint8_t>& whole, const std::vector<GameKey>& games)
   std::vector<CoreSetup> setups;
   for (const GameKey& game : games)
   {
-    if (!Have(game)) return Log("together: another player's game isn't beside this one"), false;
-    setups.push_back(SetupOf(game));
+    CoreSetup setup;
+    if (!Have(game) || !SetupOf(game, &setup)) return Log("together: another player's game isn't beside this one"), false;
+    setups.push_back(std::move(setup));
   }
   auto cable = MakeCable(setups, s_me.first, &why);
   if (!cable) return Log("error together: %s", why.c_str()), false;
@@ -1044,7 +1060,8 @@ void ReadAll()
 {
   static std::vector<uint8_t> message;
   net::Address from;
-  while (net::Receive(&message, &from)) Read(message, from);
+  // Someone who sends without end doesn't keep the game from going on
+  for (int i = 0; i < MOST_AT_ONCE && net::Receive(&message, &from); ++i) Read(message, from);
 }
 
 } // namespace
@@ -1072,6 +1089,7 @@ void Open(const Host& host)
 
 void Close()
 {
+  s_enough = true;
   if (s_linked) Leave("the game ends");
   net::Close();
 }

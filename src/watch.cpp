@@ -83,11 +83,13 @@ void WaitForEnd()
 // A thread of its own too, as reading events can get stuck where the main thread is
 void WatchDesktop()
 {
-  for (;;)
+  for (uint64_t wait = STUCK;;)
   {
-    Sleep(LOOK_EVERY);
-    const uint64_t since = s_away_since;
-    if (!since || Now() - since < STUCK || s_ending || !s_desktop.try_lock()) continue;
+    Sleep(long(wait));
+    const uint64_t since = s_away_since, away = since ? Now() - since : 0;
+    // Nothing to do before this frame has taken that long, or one that begins now
+    wait = away < STUCK ? STUCK - away : LOOK_EVERY;
+    if (away < STUCK || s_ending || !s_desktop.try_lock()) continue;
     // Still the same frame? The events stay where they are, for the main thread if it comes back
     const auto wants_out = s_wants_out.load();
     if (s_away_since == since && wants_out)

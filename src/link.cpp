@@ -186,15 +186,35 @@ struct Beside
 {
   System system = System::None;
   fs::path path;
+  Contents game; // once another player has it: a folder can have hundreds
 };
-std::map<GameKey, Beside> s_games; // read again when one is played: a folder can have hundreds
+constexpr size_t MOST_READ = 8;
+std::map<GameKey, Beside> s_games;
 std::future<std::map<GameKey, Beside>> s_looking;
+std::future<std::pair<GameKey, Contents>> s_reading;
 std::atomic<bool> s_enough;
 bool s_looked;
 
+// Null if it has gone, or is another one now
+Contents ReadAgain(const GameKey& key, const Beside& beside)
+{
+  Problem problem;
+  Game game = ReadGame(beside.path, &problem);
+  return game.system == beside.system && SameGame({{game.hash[0], game.hash[1]}}, key) ? AsContents(std::move(game.contents)) : nullptr;
+}
+
+void Keep(const GameKey& key, Contents game)
+{
+  const auto it = s_games.find(key);
+  if (it == s_games.end()) return;
+  if (game) it->second.game = std::move(game);
+  else s_games.erase(it); // it isn't asked for again
+}
+
+// Whether it is here and read. That goes on beside the game, so what isn't yet can be a moment later
 bool Have(const GameKey& game)
 {
-  if (SameGame(game, MyGame()) || s_games.count(game)) return true;
+  if (SameGame(game, MyGame())) return true;
   if (!s_looked)
   {
     s_looked = true;
@@ -211,29 +231,48 @@ bool Have(const GameKey& game)
         const Game game = ReadGame(entry.path(), &problem);
         const bool advance = system == System::GameBoyAdvance;
         if (!MostOnCable(game.system) || (game.system == System::GameBoyAdvance) != advance) continue;
-        found[{{game.hash[0], game.hash[1]}, 0, 0}] = {game.system, entry.path()};
+        found[{{game.hash[0], game.hash[1]}, 0, 0}] = {game.system, entry.path(), nullptr};
       }
       return found;
     });
   }
-  if (s_looking.valid() && s_looking.wait_for(std::chrono::seconds(0)) == std::future_status::ready) s_games = s_looking.get();
-  return s_games.count(game);
+  const auto ready = [](const auto& future) { return future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+  if (ready(s_looking)) s_games = s_looking.get();
+  if (ready(s_reading))
+  {
+    auto [key, contents] = s_reading.get();
+    Keep(key, std::move(contents));
+  }
+  const auto it = s_games.find(game);
+  if (it == s_games.end()) return false;
+  if (it->second.game) return true;
+  if (s_reading.valid()) return false;
+  if (std::count_if(s_games.begin(), s_games.end(), [](const auto& each) { return each.second.game != nullptr; }) >= long(MOST_READ))
+  {
+    if (s_linked) return false;
+    for (auto& each : s_games) each.second.game.reset();
+  }
+  s_reading = std::async(std::launch::async, [key = it->first, beside = it->second] { return std::make_pair(key, ReadAgain(key, beside)); });
+  return false;
 }
 
-// False if the game has gone, or is another one now
+// False if the game isn't here
 bool SetupOf(const GameKey& game, CoreSetup* setup)
 {
   *setup = s_host.setup;
   if (!SameGame(game, MyGame()))
   {
+    // One that only the others have asked for so far
+    if (!Have(game) && s_games.count(game))
+    {
+      if (s_reading.valid()) s_reading.wait();
+      if (!Have(game) && s_reading.valid()) s_reading.wait(), Have(game);
+    }
     const auto it = s_games.find(game);
-    if (it == s_games.end()) return false;
-    Problem problem;
-    Game read = ReadGame(it->second.path, &problem);
-    if (read.system != it->second.system || !SameGame({{read.hash[0], read.hash[1]}}, game)) return false;
+    if (it == s_games.end() || !it->second.game) return false;
     *setup = {};
-    setup->system = read.system;
-    setup->game = AsContents(std::move(read.contents));
+    setup->system = it->second.system;
+    setup->game = it->second.game;
   }
   setup->look = LOOKS[game.look % std::size(LOOKS)];
   setup->region = REGIONS[game.region % std::size(REGIONS)];
@@ -399,6 +438,7 @@ void Leave(const char* why)
   s_before.clear();
   s_linked = s_leads = s_guest = false;
   s_members.clear();
+  for (auto& each : s_games) each.second.game.reset();
   s_in.Forget();
   s_joining = 0;
   s_callers.clear();
@@ -474,7 +514,7 @@ bool Build(const std::vector<uint8_t>& whole, const std::vector<GameKey>& games)
   for (const GameKey& game : games)
   {
     CoreSetup setup;
-    if (!Have(game) || !SetupOf(game, &setup)) return Log("together: another player's game isn't beside this one"), false;
+    if (!SetupOf(game, &setup)) return Log("together: another player's game isn't beside this one"), false;
     setups.push_back(std::move(setup));
   }
   auto cable = MakeCable(setups, s_me.first, &why);

@@ -161,6 +161,8 @@ S
     mkdir -p "$work/window"
     env SDL_VIDEO_DRIVER=nonsense RETRO_POGUE_DATA="$work/window/data" timeout $((20 * slower)) "$program" launch "$nes" > "$work/window/out" 2> /dev/null; code window no-window
     # a save that can't be written (a folder is in its place) is tried again, but not all the time, and the game says so when it ends
+    # (in memory, where it can: a slow disk has the game ended by force, before it can say so)
+    mkdir -p "$work/full"; mount -t tmpfs none "$work/full" 2> /dev/null
     (for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/full/data/log.txt" && break; sleep 0.1; done
     for each in "$work"/full/data/saves/*/; do mkdir -p "$each/game.sav/x"; done; touch "$work/full/now") &
     play full "$nes" 1 <<< "20 until @now

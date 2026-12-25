@@ -1,0 +1,14 @@
+The scheduler of the Mega Drive outlives the threads that take themselves out of it when the program ends.
+
+--- a/ares/md/system/system.cpp
++++ b/ares/md/system/system.cpp
+@@ -47,7 +47,8 @@
+ }
+ 
+ Random random;
+-Scheduler scheduler;
++//made before all that have threads, and so gone after them: each takes itself out of it at the end
++[[gnu::init_priority(1000)]] Scheduler scheduler;
+ System system;
+ #include "controls.cpp"
+ #include "serialization.cpp"

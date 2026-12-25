@@ -270,9 +270,17 @@ with zipfile.ZipFile(os.path.join(out, "Packed Game (Europe).zip"), "w", zipfile
 with zipfile.ZipFile(os.path.join(out, "odd/two.zip"), "w") as pack:
     pack.writestr("One.nes", nes)
     pack.writestr("Two.gb", bytes(gb))
-# a .7z with one file, which has no name
-about = b"\x01\x04\x06\x00\x01\x09\x10\x00\x07\x0B\x01\x00\x01\x01\x00\x0C\x10\x00\x00\x05\x01\x00\x00"
-start = struct.pack("<QQI", 16, len(about), zlib.crc32(about))
-put("odd/nameless.7z", b"7z\xBC\xAF\x27\x1C\x00\x04" + struct.pack("<I", zlib.crc32(start)) + start + bytes(16) + about)
+
+
+# a .7z with one file in it, stored
+def seven_zip(name, file):
+    size = b"\xC0" + struct.pack("<H", len(file))
+    name = name and (name + "\0").encode("utf-16-le")
+    names = b"\x11" + bytes([len(name) + 1]) + b"\0" + name if name else b""
+    about = b"\x01\x04\x06\x00\x01\x09" + size + b"\x00\x07\x0B\x01\x00\x01\x01\x00\x0C" + size + b"\x00\x00\x05\x01" + names + b"\x00\x00"
+    start = struct.pack("<QQI", len(file), len(about), zlib.crc32(about))
+    return b"7z\xBC\xAF\x27\x1C\x00\x04" + struct.pack("<I", zlib.crc32(start)) + start + file + about
+put("Other Game (Europe).7z", seven_zip("Other Game (Europe).nes", nes))
+put("odd/nameless.7z", seven_zip(None, nes))
 with zipfile.ZipFile(os.path.join(out, "odd/none.zip"), "w") as pack:
     pack.writestr("read me.txt", "Nothing here.")

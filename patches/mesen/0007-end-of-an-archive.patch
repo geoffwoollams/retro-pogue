@@ -1,0 +1,18 @@
+Reading at the end of a .7z gives all that is left and says how much that was; past the end there is nothing.
+
+--- a/SevenZip/7zMemBuffer.c
++++ b/SevenZip/7zMemBuffer.c
+@@ -8,7 +8,12 @@
+ 	if(originalSize == 0)
+ 		return 0;
+ 
+-	size_t length = (size_t)(p->pos + (Int64)(*size) > p->size ? p->size - p->pos - 1 : *size);
++	// What is left, and nothing at a place outside of it
++	Int64 left = p->pos >= 0 && p->pos < p->size ? p->size - p->pos : 0;
++	size_t length = (UInt64)left < *size ? (size_t)left : *size;
++	*size = length;
++	if(length == 0)
++		return 0;
+ 	memcpy(data, (char*)(p->buffer) + p->pos, length);
+ 	p->pos += length;
+ 	return 0;

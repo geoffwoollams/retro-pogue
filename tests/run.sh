@@ -62,6 +62,7 @@ part_info() {
     local each
     for each in gba:gba nes:nes sfc:snes sms:mastersystem md:megadrive z64:n64; do info "Test Game (Europe).${each%:*}" 'd[0]["name"], d[0]["system"], d[0]["needs"]' "('Test Game', '${each#*:}', '')"; done
     info "Packed Game (Europe).zip" 'd[0]["name"], d[0]["system"]' "('Packed Game', 'nes')"
+    info "Other Game (Europe).7z" 'd[0]["name"], d[0]["system"]' "('Other Game', 'nes')"
     # the same game, however it was copied
     local id; for each in "sfc odd/copied.smc" "z64 odd/swapped.v64" "z64 odd/little.n64" "nes Packed_Game_(Europe).zip"; do
         "$program" info "$work/games/Test Game (Europe).${each%% *}" > "$work/info.json"; id=$(json "$work/info.json" 'd[0]["id"]')

@@ -11,3 +11,5 @@
 # scripts/release.sh writes the entries.
 #
 # ---- entries
+
+runtime v0.1.0 312966612a9c6b6e6a36a193f10f8031742d76346d5d5b1253a7c33ff041b484 0 https://github.com/geoffwoollams/retro-pogue/releases/download/v0.1.0/retro-pogue-x86_64.tar.xz

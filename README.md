@@ -33,7 +33,7 @@ choose Play Together in the menu; each player then has a controller of the same 
 firewall has to let UDP ports 47720 to 47735 through. More is in
 [Playing together](https://github.com/geoffwoollams/retro-pogue/wiki/Playing-together).
 
-Saves, states and `log.txt` live in `~/.local/share/retro-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
+Saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/retro-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
 [Troubleshooting](https://github.com/geoffwoollams/retro-pogue/wiki/Troubleshooting).
 
 ## Thanks

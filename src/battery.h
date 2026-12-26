@@ -25,8 +25,10 @@ bool Flush(Core& core);
 void Keep();
 // Another player's game is in this console for now: nothing is written
 void Hold(bool on);
-// All that is safe in a signal handler
-void WriteInCrash();
+// All that is safe in a signal handler. False if it couldn't be written
+bool WriteInCrash();
+// Whether the last try has failed. For signal handlers too
+bool Failed();
 
 // For tests: a disk that no longer answers
 void Hang();

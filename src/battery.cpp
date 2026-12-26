@@ -31,7 +31,7 @@ Bytes s_seen, s_written, s_being_written; // as of the last look, and in the fil
 int s_frame, s_quiet, s_since, s_rest;
 std::future<bool> s_writing;
 bool s_held;
-std::atomic<bool> s_hang, s_whole; // whether s_seen can be written by a signal handler
+std::atomic<bool> s_hang, s_failed, s_whole; // the last: whether s_seen can be written by a signal handler
 
 // A memory that no game wrote to: not worth a file
 bool Blank(const Bytes& data)
@@ -46,10 +46,12 @@ bool Finish()
   {
     s_written = s_being_written;
     s_rest = 0;
+    s_failed = false;
     return true;
   }
   Log("error the game's save can't be written");
   s_rest = PATIENCE, s_since = 0;
+  s_failed = true;
   return false;
 }
 
@@ -156,13 +158,13 @@ void Keep()
   WriteFile(s_folder / KEPT_NAME, s_seen.data(), s_seen.size());
 }
 
-void WriteInCrash()
+bool WriteInCrash()
 {
   // In the middle of the game's saving the file stays as it was before, which is whole
-  if (!s_whole || s_seen.empty() || (s_seen.size() == s_written.size() && !std::memcmp(s_seen.data(), s_written.data(), s_seen.size()))) return;
-  if (s_written.empty() && Blank(s_seen)) return;
+  if (!s_whole || s_seen.empty() || (s_seen.size() == s_written.size() && !std::memcmp(s_seen.data(), s_written.data(), s_seen.size()))) return true;
+  if (s_written.empty() && Blank(s_seen)) return true;
   const int file = open(s_draft.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-  if (file < 0) return;
+  if (file < 0) return false;
   size_t at = 0;
   while (at < s_seen.size())
   {
@@ -170,9 +172,12 @@ void WriteInCrash()
     if (wrote <= 0) break;
     at += size_t(wrote);
   }
-  if (at == s_seen.size() && fsync(file) == 0) std::rename(s_draft.c_str(), s_path.c_str());
+  const bool good = at == s_seen.size() && fsync(file) == 0 && std::rename(s_draft.c_str(), s_path.c_str()) == 0;
   close(file);
+  return good;
 }
+
+bool Failed() { return s_failed; }
 
 void Hang() { s_hang = true; }
 

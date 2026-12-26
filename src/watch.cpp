@@ -64,12 +64,28 @@ void EndByForce()
     const int lock = battery::LockFile();
     if (lock > 0) syscall(SYS_close_range, 0, lock - 1, 0);
     syscall(SYS_close_range, lock + 1, ~0U, 0);
-    battery::WriteInCrash();
-    _exit(0);
+    _exit(battery::WriteInCrash() ? 0 : 1);
   }
-  if (child < 0) battery::WriteInCrash();
+  // While it isn't done: as the last try went
+  bool failed = battery::Failed();
+  if (child < 0) failed = !battery::WriteInCrash();
   else
-    for (long waited = 0; waited < FOR_SAVE && waitpid(pid_t(child), nullptr, WNOHANG) == 0; waited += 10) Sleep(10);
+    for (long waited = 0; waited < FOR_SAVE; waited += 10)
+    {
+      int how = 0;
+      const pid_t done = waitpid(pid_t(child), &how, WNOHANG);
+      if (done == pid_t(child)) failed = !WIFEXITED(how) || WEXITSTATUS(how);
+      if (done) break;
+      Sleep(10);
+    }
+  if (failed && !s_status)
+  {
+    static const char log[] = "error save-not-written: the game's save can't be written\n";
+    static const char json[] = "{\"error\": {\"code\": \"save-not-written\", \"message\": \"the game's save can't be written\"}}\n";
+    [[maybe_unused]] ssize_t told = write(LogFile(), log, sizeof log - 1);
+    told = write(STDOUT_FILENO, json, sizeof json - 1);
+    s_status = 1;
+  }
   _exit(s_status);
 }
 

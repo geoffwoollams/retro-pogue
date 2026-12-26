@@ -57,6 +57,7 @@ nes="$work/games/Test Game (Europe).nes" gb="$work/games/Test Game (Europe).gb"
 part() { passed=0 failed=0; "$1"; echo "$passed $failed" > "$work/$1.count"; }
 
 part_info() {
+    local wrong; wrong=$(python3 -I tests/words.py) && ok || bad "its own words: $wrong"
     info "Test Game (Europe).gb" 'd[0]["name"], d[0]["system"], d[0]["region"], len(d)' "('Test Game', 'gb', 'Europe', 1)"
     info "Test Game (USA).gbc" 'd[0]["name"], d[0]["system"], d[0]["region"]' "('Test Game', 'gbc', 'America')"
     local each

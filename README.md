@@ -36,12 +36,28 @@ firewall has to let UDP ports 47720 to 47735 through. More is in
 Saves, states and `log.txt` live in `~/.local/share/pogue/runnerdata/retro-pogue/`. Nothing is ever written beside a game. When something goes wrong, see
 [Troubleshooting](https://github.com/geoffwoollams/retro-pogue/wiki/Troubleshooting).
 
+## Compared to the emulators it is made from
+
+- All eight consoles are one program, which tells from the file which console a game is for.
+- Handheld games have their link cable between computers, and games of the other consoles can be shared, each player at their own computer.
+- A game's save is written once the game has finished saving, and is never left half written.
+- SNES (MesenCE, with models from bsnes): games with a DSP-1, 2, 4 or ST010 chip run without the chip's own program.
+- Mega Drive and Nintendo 64 (ares): a saved state carries on more faithfully, and the Nintendo 64 needs no 64 MB colour table.
+- Game Boy family (mGBA): a damaged saved state can't give a cartridge hardware it doesn't have, or hold the console up for minutes.
+- Damaged or hostile game files and archives are refused or handled safely instead of crashing the program.
+- Waiting for the next frame wakes the processor far less often, and a game is held in memory once.
+
 ## Thanks
 
-retro-pogue is built around the work of others: [mGBA](https://mgba.io) plays the games of the three Game Boys,
-[MesenCE](https://github.com/nesdev-org/MesenCE) those of the NES, SNES and Master System, and [ares](https://ares-emu.net) those of the
-Mega Drive and Nintendo 64, with [paraLLEl-RDP](https://github.com/Themaister/parallel-rdp) for the latter's pictures. The models of some
-chips in SNES cartridges are from [bsnes](https://github.com/bsnes-emu/bsnes).
+Thank you to the developers whose work plays the games:
+
+- [mGBA](https://mgba.io), by Jeffrey Pfau and others: Game Boy, Game Boy Color and Game Boy Advance.
+- [MesenCE](https://github.com/nesdev-org/MesenCE), by Sour and others: NES, SNES and Master System.
+- [ares](https://ares-emu.net), by the ares team and Near: Mega Drive and Nintendo 64.
+- [paraLLEl-RDP](https://github.com/Themaister/parallel-rdp), by Themaister: the Nintendo 64's pictures.
+- [bsnes](https://github.com/bsnes-emu/bsnes), by Near and others: the models of some chips in SNES cartridges.
+
+Thanks too to the developers of [SDL](https://libsdl.org).
 
 ## Licences
 

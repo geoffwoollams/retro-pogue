@@ -596,9 +596,10 @@ public:
   std::vector<uint8_t> Battery() override { return Mine().Battery(); }
   bool WantsCable() override
   {
-    int count = 0;
-    for (const auto& each : consoles_) count += each && each->Wants();
-    return count > 1;
+    int here = 0, count = 0;
+    for (const auto& each : consoles_) here += bool(each), count += each && each->Wants();
+    // One that the others have left wants another like one that never had any
+    return count > (here > 1 ? 1 : 0);
   }
 
   bool SaveState(std::vector<uint8_t>* state) override
@@ -635,6 +636,7 @@ public:
   bool LoadOwn(const std::vector<uint8_t>& state) override { return consoles_.size() == 1 && LoadOne(0, state); }
 
   int Consoles() const override { return int(consoles_.size()); }
+  int Own() const override { return mine_; }
   bool SaveOne(int console, std::vector<uint8_t>* state) override
   {
     state->clear();

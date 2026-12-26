@@ -104,6 +104,7 @@ class Cable : public Core
 {
 public:
   virtual int Consoles() const = 0;
+  virtual int Own() const = 0; // which of them is `mine`
   virtual bool SaveOne(int console, std::vector<uint8_t>* state) = 0;
   virtual bool LoadOne(int console, const std::vector<uint8_t>& state) = 0;
   virtual void Unplug(int console) = 0;

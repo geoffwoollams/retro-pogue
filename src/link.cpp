@@ -211,10 +211,15 @@ void Keep(const GameKey& key, Contents game)
   else s_games.erase(it); // it isn't asked for again
 }
 
-// Whether it is here and read. That goes on beside the game, so what isn't yet can be a moment later
-bool Have(const GameKey& game)
+enum class Found
 {
-  if (SameGame(game, MyGame())) return true;
+  No,
+  Soon, // it is looked for, or read, beside the game
+  Yes,
+};
+Found Find(const GameKey& game)
+{
+  if (SameGame(game, MyGame())) return Found::Yes;
   if (!s_looked)
   {
     s_looked = true;
@@ -244,30 +249,23 @@ bool Have(const GameKey& game)
     Keep(key, std::move(contents));
   }
   const auto it = s_games.find(game);
-  if (it == s_games.end()) return false;
-  if (it->second.game) return true;
-  if (s_reading.valid()) return false;
+  if (it == s_games.end()) return s_looking.valid() ? Found::Soon : Found::No;
+  if (it->second.game) return Found::Yes;
+  if (s_reading.valid()) return Found::Soon;
   if (std::count_if(s_games.begin(), s_games.end(), [](const auto& each) { return each.second.game != nullptr; }) >= long(MOST_READ))
-  {
-    if (s_linked) return false;
-    for (auto& each : s_games) each.second.game.reset();
-  }
+    for (auto& [key, beside] : s_games)
+      if (std::none_of(s_members.begin(), s_members.end(), [&key = key](const Member& each) { return SameGame(each.game, key); })) beside.game.reset();
   s_reading = std::async(std::launch::async, [key = it->first, beside = it->second] { return std::make_pair(key, ReadAgain(key, beside)); });
-  return false;
+  return Found::Soon;
 }
+bool Have(const GameKey& game) { return Find(game) == Found::Yes; }
 
-// False if the game isn't here
+// False if the game isn't here, or not read
 bool SetupOf(const GameKey& game, CoreSetup* setup)
 {
   *setup = s_host.setup;
   if (!SameGame(game, MyGame()))
   {
-    // One that only the others have asked for so far
-    if (!Have(game) && s_games.count(game))
-    {
-      if (s_reading.valid()) s_reading.wait();
-      if (!Have(game) && s_reading.valid()) s_reading.wait(), Have(game);
-    }
     const auto it = s_games.find(game);
     if (it == s_games.end() || !it->second.game) return false;
     *setup = {};
@@ -423,7 +421,7 @@ void Leave(const char* why)
   {
     if (auto* cable = dynamic_cast<Cable*>(s_host.core->get()))
     {
-      cable->SaveOne(s_me.first, &state);
+      cable->SaveOne(cable->Own(), &state);
       auto core = MakeCable({setup}, 0, &reason);
       std::vector<uint8_t> whole;
       if (core && core->LoadOne(0, state)) *s_host.core = std::move(core);
@@ -481,7 +479,7 @@ std::vector<uint8_t> Whole()
   };
   std::vector<uint8_t> state;
   auto* const cable = dynamic_cast<Cable*>(s_host.core->get());
-  if (cable) cable->SaveOne(s_me.first, &state);
+  if (cable) cable->SaveOne(cable->Own(), &state);
   else (*s_host.core)->SaveState(&state);
   put(state);
   for (Member& member : s_members)
@@ -719,9 +717,9 @@ void AddMember(const net::Address& from, uint64_t id, const GameKey& game, int p
   if (s_linked && (!s_leads || s_phase != Phase::Run)) return;
   if (!Wants() || (s_joining && s_joining < s_id)) return;
   if (PortsTaken() + ports > s_most || s_members.size() + 1 >= MOST_MEMBERS) return;
-  if (s_cable ? !Have(game) : !SameGame(game, MyGame()))
+  if (const Found found = s_cable ? Find(game) : SameGame(game, MyGame()) ? Found::Yes : Found::No; found != Found::Yes)
   {
-    if (s_written.size() < MOST_CALLERS && s_written.insert(id).second) Log("together: %s has a game that isn't beside this one", Name(from).c_str());
+    if (found == Found::No && s_written.size() < MOST_CALLERS && s_written.insert(id).second) Log("together: %s has a game that isn't beside this one", Name(from).c_str());
     return;
   }
   // Those that left made room
@@ -762,7 +760,11 @@ void Follow()
   const uint64_t now = Now();
   if (now - s_leader_heard > GONE) return Leave("the leading computer doesn't answer");
   if (s_phase == Phase::Gather && s_cable && s_flags & GATHERED && !s_out.Done()) Send(s_to_leader, s_out);
-  if (s_phase == Phase::Scatter && s_in.Whole() && !(s_flags & (LOADED | FAILED)))
+  // Another player's game may still be read: the leader hears from here meanwhile, and the window goes on
+  bool soon = false;
+  if (s_cable && s_phase != Phase::Run && !(s_flags & (LOADED | FAILED)))
+    for (const Member& member : s_members) soon |= Find(member.game) == Found::Soon;
+  if (s_phase == Phase::Scatter && s_in.Whole() && !soon && !(s_flags & (LOADED | FAILED)))
   {
     std::vector<GameKey> games;
     for (const Member& member : s_members) games.push_back(member.game);
@@ -836,7 +838,7 @@ void ReadStatus(net::Reader& from, uint64_t id)
     else
     {
       auto* const cable = dynamic_cast<Cable*>(s_host.core->get());
-      if (cable) cable->SaveOne(s_me.first, &state);
+      if (cable) cable->SaveOne(cable->Own(), &state);
       else (*s_host.core)->SaveState(&state);
       s_out.Set(state);
       s_flags = GATHERED;

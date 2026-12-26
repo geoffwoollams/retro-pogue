@@ -1,15 +1,16 @@
 #!/bin/bash
 # Build what a retro-pogue release publishes into dist/<tag>/, and write downloads_retro.txt for it.
-# usage: scripts/release.sh <tag>    on a clean checkout, tagged <tag>
+# usage: scripts/release.sh [--no-arm64] <tag>    on a clean checkout, tagged <tag>
 # Then publish dist/<tag>/* as the GitHub release <tag> and commit downloads_retro.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+arm64=1; [ "${1:-}" != --no-arm64 ] || { arm64=; shift; }
 tag=$1 out=dist/$1
 [ "$(git describe --tags --always --dirty)" = "$tag" ] || { echo "not a clean checkout of $tag" >&2; exit 1; }
 scripts/prepare.sh
-scripts/build.sh
+scripts/build.sh $([ -n "$arm64" ] || echo --x86_64)
 tests/run.sh
-tests/aarch64.sh
+[ -z "$arm64" ] || tests/aarch64.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out" "$work/retro-pogue"
@@ -23,14 +24,14 @@ echo "$tag" > "$work/source/retro-pogue-$tag/VERSION"
 pack "$out/retro-pogue-source.tar.xz" -C "$work/source" "retro-pogue-$tag"
 cp dist/retro-pogue "$work/retro-pogue/"
 pack "$out/retro-pogue-x86_64.tar.xz" -C "$work/retro-pogue" .
-cp dist/aarch64/retro-pogue "$work/retro-pogue/"
-pack "$out/retro-pogue-aarch64.tar.xz" -C "$work/retro-pogue" .
+[ -z "$arm64" ] || cp dist/aarch64/retro-pogue "$work/retro-pogue/"
+[ -z "$arm64" ] || pack "$out/retro-pogue-aarch64.tar.xz" -C "$work/retro-pogue" .
 entry() { echo "$1 $tag $(sha256sum "$out/$2" | cut -d' ' -f1) 0 https://github.com/geoffwoollams/retro-pogue/releases/download/$tag/$2"; }
 {
     sed -n '1,/^# ---- entries/p' downloads_retro.txt
     echo
     entry runtime retro-pogue-x86_64.tar.xz
-    entry runtime/arm64 retro-pogue-aarch64.tar.xz
+    [ -z "$arm64" ] || entry runtime/arm64 retro-pogue-aarch64.tar.xz
 } > "$work/list"
 cp "$work/list" downloads_retro.txt
 (cd "$out" && sha256sum -- *.tar.xz > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)

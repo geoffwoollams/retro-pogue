@@ -584,11 +584,7 @@ void Drop(size_t index, const char* why)
   }
   s_members.erase(s_members.begin() + long(index));
   if (s_members.empty()) Leave("nobody else is there");
-  else
-  {
-    for (Member& each : s_members) each.first_before = each.is_new ? each.first_before : each.first;
-    BeginEpoch("once more");
-  }
+  else BeginEpoch("once more");
 }
 
 void MakeBundles()
@@ -679,7 +675,7 @@ void Lead()
       {
         member.out = s_out;
         member.is_new = false;
-        member.first_before = member.first;
+        member.first_before = member.first; // only here: until the next cable is made it is the place in this one
         member.in.Forget();
       }
       s_phase = Phase::Scatter;
@@ -724,7 +720,6 @@ void AddMember(const net::Address& from, uint64_t id, const GameKey& game, int p
   }
   // Those that left made room
   s_members.erase(std::remove_if(s_members.begin(), s_members.end(), [](const Member& each) { return !each.here; }), s_members.end());
-  for (Member& each : s_members) each.first_before = each.first;
   if (!s_linked)
   {
     s_linked = s_leads = true;
@@ -969,7 +964,6 @@ void ReadInput(net::Reader& from, Member& member)
     {
       Log("warning together: the consoles went apart before frame %u", sum_frame);
       if (++s_tries > MOST_TRIES) return Leave("the consoles don't stay alike");
-      for (Member& each : s_members) each.first_before = each.first;
       s_members.erase(std::remove_if(s_members.begin(), s_members.end(), [](const Member& each) { return !each.here; }), s_members.end());
       BeginEpoch("the same consoles again");
     }

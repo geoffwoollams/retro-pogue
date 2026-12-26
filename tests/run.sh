@@ -464,6 +464,24 @@ $meets
 30 quit\""; wait $p' &
     else bad "tests/slow.c doesn't compile"; fi
     one_by_one
+    # one of three leaves, and the next one is lost while the group begins again: its console never comes, as its large packets are lost
+    cp -r "$work/games/odd/trio" "$work/quad"
+    cable 'seen() { for ((i = 0; i < 600 * slower; ++i)); do grep -qs "$1" "${@:2}" && return; sleep 0.1; done; }
+    nsenter --keep-caps -t $other -n bash -c "tc qdisc add dev there root handle 1: prio priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+        tc qdisc add dev there parent 1:3 netem loss 100%; tc filter add dev there parent 1: protocol ip u32 match u16 0x0400 0xfc00 at 2 flowid 1:3"
+    for n in 1 2 3; do one quad-$n "$work/quad/$((n > 1 ? 2 : 1)).gba" <<< "3 linked
+4 until $work/quad-$n/leave
+5 quit" & p="$p $!"; done
+    seen "leads: 3 players" "$work"/quad-1/data/log.txt "$work"/quad-2/data/log.txt "$work"/quad-3/data/log.txt
+    lead=$(grep -l "leads: 3 players" "$work"/quad-[123]/data/log.txt); sleep $((2 * slower))
+    # the one that came first: the other one gets its place
+    port=$(sed -n "s/.*127.0.0.1:\([0-9]*\) joins.*/\1/p" "$lead" | head -1); gone=$(grep -l "UDP port $port" "$work"/quad-[123]/data/log.txt)
+    touch "${gone%/data/log.txt}/leave"; seen "has left" "$lead"
+    there "one quad-4 \"$work/quad/3.gba\" <<< \"3 linked
+4 quit\"" & q=$!
+    seen "10.9.0.2:47720 joins" "$lead"; sleep 1; pkill -TERM -f "^$program launch $work/quad/3.gba"; wait $q
+    seen "once more" "$lead"; sleep $((2 * slower)); for n in 1 2 3; do touch "$work/quad-$n/leave"; done; wait $p' &
+    one_by_one
     for extension in nes sfc sms md z64; do
         export extension; export button=circle; case $extension in sms) button=cross;; md) button=l1;; esac
         cable 'game="$(ls "$work/games/Test Game "*".$extension")"; export game
@@ -563,6 +581,8 @@ $meets
     shows again-1/1 light; shows again-4/1 light; shows again-1/2 dark; shows again-4/2 dark
     for n in 1 2 3; do ended trio-$n 0; done; log trio-3 "of 3"
     is "trio: once the third one is there" "$(grep -h -A9 "leads: 3 players" "$work"/trio-[12]/data/log.txt | grep "^together" | sed -n '2s/ after.*//p')" "together: begins"
+    for n in 1 2 3; do ended quad-$n 0; done
+    is "quad: after the lost one" "$(grep -h -A9 "once more: 2 players" "$work"/quad-[123]/data/log.txt | grep "^together" | sed -n '2s/ after.*//p')" "together: begins"
     ended survives 0; ended crashes 139; shows survives/2 red
     for n in 1 2 3; do ended other-$n 0; without other-$n "together: begins"; done
     for n in 1 2 3 4; do ended four-$n 0; linked four-$n; done

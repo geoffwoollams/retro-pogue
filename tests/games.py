@@ -116,6 +116,15 @@ gba = placed(0x8000, {
         0x00001111)})
 gba[0xBD] = -(0x19 + sum(gba[0xA0:0xBD])) & 255
 put("Test Game (Europe).gba", gba)
+# three that want a cable, each another game
+trio = bytearray(gba[:0xC4]) + arm(
+    0xE2802C01,  # add r2,r0,#0x100
+    0xE3A01000, 0xE1C213B4,  # strh #0,[r2,#0x34]: the port is for a cable
+    0xE3A01A06, 0xE3811003, 0xE1C212B8,  # strh #0x6003,[r2,#0x28]: with others, and an interrupt
+    0xE2802C02, 0xE3A01080, 0xE1C210B0) + gba[0xC4:-36]  # strh #0x80,[r2 + 0x100]
+os.makedirs(os.path.join(out, "odd/trio"), exist_ok=True)
+for number in range(1, 4):
+    put("odd/trio/%d.gba" % number, trio[:-1] + bytes([number]))
 
 # ---- NES: no mapper, 32 KB, a battery
 nes = b"NES\x1A\x02\x01\x02\x00" + bytes(8) + placed(0x8000, {

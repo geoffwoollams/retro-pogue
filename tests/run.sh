@@ -163,8 +163,7 @@ S
     # a save that can't be written (a folder is in its place) is tried again, but not all the time, and the game says so when it ends
     # (in memory, where it can: a slow disk has the game ended by force, before it can say so)
     mkdir -p "$work/full"; mount -t tmpfs none "$work/full" 2> /dev/null
-    (for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/full/data/log.txt" && break; sleep 0.1; done
-    for each in "$work"/full/data/saves/*/; do mkdir -p "$each/game.sav/x"; done; touch "$work/full/now") &
+    blocked full &
     play full "$nes" 1 <<< "20 until @now
 21 press circle
 100 fast on
@@ -186,6 +185,14 @@ S
 61 quit"
         shows slow-2/1 green
         grep -q "^the game was still ending" "$work/slow/log.txt" && ok || bad "slow-2 didn't wait"
+        # full, and then so slow as well that the last try has no end
+        blocked slow-full &
+        (for ((i = 0; i < 600 * slower; i++)); do grep -qs "save can't be written" "$work/slow-full/data/log.txt" && break; sleep 0.1; done; touch "$work/slow-full/from") &
+        SLOW_FROM=$work/slow-full/from SLOW_UNTIL=/nonexistent LD_PRELOAD=$work/slow.so play slow-full "$nes" 1 <<< "20 until @now
+21 press circle
+80 until @from
+81 quit"
+        code slow-full save-not-written; log slow-full "ended by force"
     else bad "tests/slow.c doesn't compile"; fi
     # files of the player's that are broken
     local id; id=$("$program" info "$nes" | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
@@ -227,11 +234,17 @@ part_cards() {
     DRI_PRIME=1 CARDS= cards told "$intel" "$nvidia"; chosen told ""; log card-told "left to DRI_PRIME=1"
 }
 
+# A folder is where NAME's save would be, once it runs. Then there is a file `now`
+blocked() {
+    local each; for ((i = 0; i < 300 * slower; i++)); do grep -qs "^started" "$work/$1/data/log.txt" && break; sleep 0.1; done
+    for each in "$work/$1"/data/saves/*/; do mkdir -p "$each/game.sav/x"; done; touch "$work/$1/now"
+}
+
 # The main thread gets stuck, and the game is told to end: it has to be gone in MOST milliseconds, counted from the signal, or
 # from the "hang" in the log where the script does what the player does.
-# stuck NAME MOST term|script < SCRIPT
+# stuck NAME MOST term|script [EXIT-STATUS] < SCRIPT
 stuck() {
-    local name=$1 most=$2 how=$3 dir=$work/$1; mkdir -p "$dir"; cat > "$dir/script"
+    local name=$1 most=$2 how=$3 want=${4:-0} dir=$work/$1; mkdir -p "$dir"; cat > "$dir/script"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" \
         RETRO_POGUE_SCRIPT="$dir/script" "$program" launch "$nes" --windowed > "$dir/out" 2> "$dir/err" &
     local pid=$! start took got state
@@ -243,7 +256,7 @@ stuck() {
     done
     took=$(((${EPOCHREALTIME/./} - start) / 1000)); wait $pid; got=$?
     echo "$name: gone after $took ms" >> "$work/times"
-    [ $got = 0 ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
+    [ "$got" = "$want" ] && [ $took -lt $((most * slower)) ] && ok || bad "$name: exit status $got after $took ms"
 }
 part_stuck() {
     stuck healthy 3000 term <<< "40 press circle
@@ -260,6 +273,10 @@ part_stuck() {
     # the disk doesn't answer the thread that writes the save
     stuck disk 3500 term <<< "40 hang disk
 50 press circle"
+    # nor can the save be written in its place: a folder is there
+    blocked stuck-full & stuck stuck-full 3500 term 1 <<< "20 until $work/stuck-full/now
+40 hang disk
+50 press circle"; code stuck-full save-not-written
     stuck close 4500 script <<< "50 later 1 close
 50 hang frame"
     stuck button 4500 script <<< "50 later 1 button
@@ -413,6 +430,40 @@ $meets
     there "one gone-2 \"\$work/another.gbc\" <<< \"500 quit\""; rm "$work/shelf/Test Game (USA).gbc"
     there "one gone-3 \"\$work/games/Test Game (USA).gbc\" <<< \"500 quit\""; wait $a' &
     one_by_one
+    # the others leave one after the other, and it goes on with the next. (Which of two leads is up to chance)
+    cable 'one again-1 "$gb" --set game_boy_colors=gray <<< "1 linked
+2 alone
+3 linked
+4 alone
+5 linked
+60 shot @1.png
+100 press circle
+160 shot @2.png
+161 until $work/again-4/2.png
+161 quit" & a=$!
+    for n in 2 3; do there "one again-$n \"\$gb\" <<< \"3 linked
+60 quit\""; done
+    there "one again-4 \"\$gb\" --set game_boy_colors=gray <<< \"3 linked
+60 shot @1.png
+160 shot @2.png
+161 until $work/again-1/2.png
+161 quit\""; wait $a' &
+    one_by_one
+    # a third one comes, and the disk of the one that follows is ten seconds late with its game: they wait, and it still answers
+    if cc -shared -fPIC tests/slow.c -o "$work/late.so"; then
+        cable 'for n in 1 2; do SLOW_GAME=/trio/3.gba SLOW_FROM=$work/trio-$n/from SLOW_UNTIL=$work/trio-$n/until LD_PRELOAD=$work/late.so \
+            one trio-$n "$work/games/odd/trio/$n.gba" <<< "3 linked
+4 until $work/trio-3/begun
+60 quit" & p="$p $!"; done
+    for ((i = 0; i < 600 * slower; ++i)); do follower=$(grep -ls "together: begins, player" "$work"/trio-[12]/data/log.txt) && break; sleep 0.1; done
+    sleep 1; touch "${follower%/data/log.txt}/from"
+    (for ((i = 0; i < 600 * slower; ++i)); do grep -qs "3 players" "$work"/trio-[12]/data/log.txt && break; sleep 0.1; done
+        sleep $((10 * slower)); touch "${follower%/data/log.txt}/until"
+        for ((i = 0; i < 200 * slower; ++i)); do grep -qs "together: begins, player" "$work"/trio-3/data/log.txt && break; sleep 0.1; done; touch "$work/trio-3/begun") & p="$p $!"
+    there "one trio-3 \"$work/games/odd/trio/3.gba\" <<< \"3 linked
+30 quit\""; wait $p' &
+    else bad "tests/slow.c doesn't compile"; fi
+    one_by_one
     for extension in nes sfc sms md z64; do
         export extension; export button=circle; case $extension in sms) button=cross;; md) button=l1;; esac
         cable 'game="$(ls "$work/games/Test Game "*".$extension")"; export game
@@ -507,6 +558,11 @@ $meets
     for name in nes sfc sms md far taken; do for n in 1 2; do shows $name-$n/1 red; shows $name-$n/2 green; done; done
     for name in z64 hostile; do for n in 1 2; do shows $name-$n/2 red; done; done
     for n in 1 2 3; do ended gone-$n 0; done; without gone-3 "it can't begin"; without gone-1 "it can't begin"
+    for n in 1 2 3 4; do ended again-$n 0; linked again-$n; done
+    is "again-1 plays with" "$(grep -c "together: begins" "$work/again-1/data/log.txt")" 3
+    shows again-1/1 light; shows again-4/1 light; shows again-1/2 dark; shows again-4/2 dark
+    for n in 1 2 3; do ended trio-$n 0; done; log trio-3 "of 3"
+    is "trio: once the third one is there" "$(grep -h -A9 "leads: 3 players" "$work"/trio-[12]/data/log.txt | grep "^together" | sed -n '2s/ after.*//p')" "together: begins"
     ended survives 0; ended crashes 139; shows survives/2 red
     for n in 1 2 3; do ended other-$n 0; without other-$n "together: begins"; done
     for n in 1 2 3 4; do ended four-$n 0; linked four-$n; done

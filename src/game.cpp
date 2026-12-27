@@ -160,6 +160,7 @@ bool SaveState(int slot)
 {
   const uint64_t start = SDL_GetTicks();
   const bool worked = states::Save(*r.core, slot);
+  r.measured_at = 0, r.off = 0; // the second in which this held the game up says nothing about the display's rhythm
   Log("state %d: %s in %d ms", slot + 1, worked ? "saved" : "error not saved", int(SDL_GetTicks() - start));
   ShowSlot(slot);
   return worked;
@@ -175,6 +176,7 @@ bool LoadState(int slot)
   const uint64_t start = SDL_GetTicks();
   const bool worked = states::Load(*r.core, slot);
   Log("state %d: %s in %d ms", slot + 1, worked ? "loaded" : "error not loaded", int(SDL_GetTicks() - start));
+  r.measured_at = 0, r.off = 0; // the second in which this held the game up says nothing about the display's rhythm
   if (worked) SetClock();
   return worked;
 }

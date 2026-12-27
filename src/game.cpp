@@ -62,6 +62,7 @@ struct Runner
   double fps = 0;
   bool longest_reset = true;
   uint64_t longest = 0;
+  int off = 0; // seconds in a row that weren't at the display's rate
 };
 Runner r;
 
@@ -329,12 +330,14 @@ void MeasurePace()
   else if (++r.measured, now - r.measured_at >= SECOND)
   {
     r.fps = double(r.measured) * SECOND / double(now - r.measured_at);
-    // The display doesn't keep the rate it said, or a hidden window is held back
-    if (r.vsync && std::abs(r.fps / r.core->Rate() - 1) > 0.02)
+    // The display doesn't keep the rate it said, or a hidden window is held back. One second says nothing about it: the first
+    // frames don't wait, and loading a state holds one up
+    r.off = r.vsync && std::abs(r.fps / r.core->Rate() - 1) > 0.02 ? r.off + 1 : 0;
+    if (r.off >= 2)
     {
       Log("warning pace: %.2f frames a second with the display", r.fps);
       r.vsync_failed = true;
-      r.due = 0;
+      r.due = 0, r.off = 0;
     }
     r.measured_at = now, r.measured = 0;
   }

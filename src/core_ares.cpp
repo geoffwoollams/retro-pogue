@@ -119,10 +119,12 @@ bool Ares::SaveState(std::vector<uint8_t>* state)
   header.mark = Mark(), header.console = uint32_t(console.size());
   header.width = uint32_t(picture_.width), header.height = uint32_t(picture_.height), header.pixel = picture_.pixel, header.lines = picture_.lines;
   const size_t pixels = size_t(picture_.width) * size_t(picture_.height) * 4;
+  const std::vector<uint8_t> more = More();
   state->resize(sizeof header + console.size() + pixels);
   std::memcpy(state->data(), &header, sizeof header);
   std::memcpy(state->data() + sizeof header, console.data(), console.size());
   if (pixels) std::memcpy(state->data() + sizeof header + console.size(), pixels_.data(), pixels);
+  state->insert(state->end(), more.begin(), more.end());
   return true;
 }
 
@@ -133,20 +135,24 @@ bool Ares::LoadState(const std::vector<uint8_t>& state)
   std::memcpy(&header, state.data(), sizeof header);
   if (header.mark != Mark() || header.width > 4096 || header.height > 4096 || !(header.pixel > 0.1 && header.pixel < 10) || !(header.lines >= 0 && header.lines < 4096)) return false;
   const size_t pixels = size_t(header.width) * header.height;
-  if (uint64_t(sizeof header) + header.console + pixels * 4 != state.size()) return false;
+  const uint64_t before = uint64_t(sizeof header) + header.console + pixels * 4;
+  if (before != state.size() && before + More().size() != state.size()) return false;
   if (!Wake()) return false;
   // It reads as much as this console has, so another size is another console's
   Ready();
   const nall::serializer now = root_->serialize();
+  const std::vector<uint8_t> more_now = More();
   if (now.size() != header.console) return false;
   nall::serializer console(state.data() + sizeof header, header.console);
   if (!root_->unserialize(console))
   {
     nall::serializer back(now.data(), now.size());
     root_->unserialize(back);
+    PutMore(more_now);
     return false;
   }
   Loaded();
+  PutMore({state.begin() + ptrdiff_t(before), state.end()});
   pixels_.resize(pixels);
   if (pixels) std::memcpy(pixels_.data(), state.data() + sizeof header + header.console, pixels * 4);
   picture_ = {pixels_.data(), int(header.width), int(header.height), int(header.width), header.pixel, header.lines};

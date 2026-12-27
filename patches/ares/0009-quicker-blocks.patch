@@ -1,0 +1,316 @@
+What the Nintendo 64's processor does for each compiled block takes less time: the page of an address is looked up once until an entry of the TLB is written, the state's key is put together at once, whether a debugger is there is asked in place, and the vector unit's shuffles are known when it is compiled.
+
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -197,6 +197,7 @@
+   icache.power(reset);
+   dcache.power(reset);
+   for(auto& entry : tlb.entry) entry = {}, entry.synchronize();
++  tlb.written();
+   tlb.physicalAddress = 0;
+   for(auto& r : ipu.r) r.u64 = 0;
+   ipu.lo.u64 = 0;
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -321,6 +321,23 @@
+       }
+     } tlbCache;
+ 
++    //4 KiB pages that were found, the smallest there are, until an entry is written
++    struct Pages {
++      static constexpr u32 Count = 256;
++      struct Page {
++        u64 address;
++        u32 physicalAddress;
++        u32 writes = 0;
++        u8  addressSpaceID;
++        bool cache;
++      } page[Count];
++    } loads, stores;
++    u32 writes = 1;
++
++    auto find(Pages& pages, u64 vaddr) -> Pages::Page*;
++    auto keep(Pages& pages, const PhysAccess& access) -> PhysAccess;
++    auto written() -> void;
++
+     u32 physicalAddress;
+   } tlb{*this};
+ 
+--- a/ares/n64/cpu/interpreter-scc.cpp
++++ b/ares/n64/cpu/interpreter-scc.cpp
+@@ -356,6 +356,7 @@
+   devirtualizeCache = {};
+   tlb.entry[scc.index.tlbEntry] = scc.tlb;
+   tlb.entry[scc.index.tlbEntry].synchronize();
++  tlb.written();
+   debugger.tlbWrite(scc.index.tlbEntry);
+ }
+ 
+@@ -368,5 +369,6 @@
+   devirtualizeCache = {};
+   tlb.entry[index] = scc.tlb;
+   tlb.entry[index].synchronize();
++  tlb.written();
+   debugger.tlbWrite(index);
+ }
+--- a/ares/n64/cpu/recompiler.cpp
++++ b/ares/n64/cpu/recompiler.cpp
+@@ -223,41 +223,43 @@
+ */
+ 
+ auto CPU::Recompiler::computeStateKey() const -> u64 {
+-  StateKey stateKey = 0;
+-  bool reverseEndian = !self.scc.status.exceptionLevel
+-                    && !self.scc.status.errorLevel
+-                    && self.scc.status.privilegeMode >= 2
+-                    && self.scc.status.reverseEndian;
+-  stateKey.setCoprocessor1Enabled(self.scc.status.enable.coprocessor1);
+-  stateKey.setFloatingPointMode(self.scc.status.floatingPointMode);
+-  stateKey.setExceptionLevel(self.scc.status.exceptionLevel);
+-  stateKey.setErrorLevel(self.scc.status.errorLevel);
+-  stateKey.setPrivilegeMode(self.scc.status.privilegeMode);
+-  stateKey.setUserExtendedAddressing(self.scc.status.userExtendedAddressing);
+-  stateKey.setSupervisorExtendedAddressing(self.scc.status.supervisorExtendedAddressing);
+-  stateKey.setKernelExtendedAddressing(self.scc.status.kernelExtendedAddressing);
+-  stateKey.setReverseEndian(reverseEndian);
+-  stateKey.setCoprocessor0Enabled(self.scc.status.enable.coprocessor0);
+-  stateKey.setFpuRoundMode(self.fpu.csr.roundMode);
+-  stateKey.setFpuFlushSubnormals(self.fpu.csr.flushSubnormals);
+-  stateKey.setFpuInexactEnabled(self.fpu.csr.enable.inexact());
+-  stateKey.setFpuUnderflowEnabled(self.fpu.csr.enable.underflow());
+-  stateKey.setFpuOverflowEnabled(self.fpu.csr.enable.overflow());
+-  stateKey.setFpuDivisionByZeroEnabled(self.fpu.csr.enable.divisionByZero());
+-  stateKey.setFpuInvalidOperationEnabled(self.fpu.csr.enable.invalidOperation());
++  //the bits as in StateKey; made for every block that is run
++  auto& status = self.scc.status;
++  auto& csr = self.fpu.csr;
++  u64 gp = self.ipu.r[28].u64;
++  u64 sp = self.ipu.r[29].u64;
+   const u64 cachedBase = 0xffff'ffff'8000'0000ull;
+   const u64 cachedEnd  = 0xffff'ffff'807f'ffffull;
+-  auto gp = self.ipu.r[28].u64;
+-  auto sp = self.ipu.r[29].u64;
+-  bool gpCached = gp >= cachedBase && gp <= cachedEnd;
+-  stateKey.setGpCachedRdram(gpCached);
+-  stateKey.setGpCachedRdramOff16(gp >= cachedBase + 0x8000 && gp <= cachedEnd - 0x7fff);
+-  stateKey.setGpAligned4((gp & 3) == 0);
+-  stateKey.setGpAligned8((gp & 7) == 0);
+-  stateKey.setSpAligned4((sp & 3) == 0);
+-  stateKey.setSpAligned8((sp & 7) == 0);
+-  stateKey.setWatchpointsActive(GDB::server.hasWatchpoints());
+-  return stateKey;
++  u32 exceptionLevel = status.exceptionLevel;
++  u32 errorLevel     = status.errorLevel;
++  u32 privilegeMode  = status.privilegeMode;
++  u32 reverseEndian  = !exceptionLevel & !errorLevel & (privilegeMode >> 1) & u32(status.reverseEndian);
++  u32 key = 0;
++  key |= u32(status.enable.coprocessor1) << 0;
++  key |= u32(status.floatingPointMode) << 1;
++  key |= exceptionLevel << 2;
++  key |= errorLevel << 3;
++  key |= privilegeMode << 4;
++  key |= u32(status.userExtendedAddressing) << 6;
++  key |= u32(status.supervisorExtendedAddressing) << 7;
++  key |= u32(status.kernelExtendedAddressing) << 8;
++  key |= reverseEndian << 9;
++  key |= u32(status.enable.coprocessor0) << 10;
++  key |= u32(csr.roundMode) << 11;
++  key |= u32(bool(csr.flushSubnormals)) << 13;
++  key |= u32(csr.enable.inexact()) << 14;
++  key |= u32(csr.enable.underflow()) << 15;
++  key |= u32(csr.enable.overflow()) << 16;
++  key |= u32(csr.enable.divisionByZero()) << 17;
++  key |= u32(csr.enable.invalidOperation()) << 18;
++  key |= u32(gp >= cachedBase && gp <= cachedEnd) << 19;
++  key |= u32(gp >= cachedBase + 0x8000 && gp <= cachedEnd - 0x7fff) << 20;
++  key |= u32((gp & 3) == 0) << 21;
++  key |= u32((gp & 7) == 0) << 22;
++  key |= u32((sp & 3) == 0) << 23;
++  key |= u32((sp & 7) == 0) << 24;
++  key |= u32(GDB::server.hasWatchpoints()) << 25;
++  return key;
+ }
+ 
+ auto CPU::Recompiler::reservedInstruction64() const -> bool {
+--- a/ares/n64/cpu/serialization.cpp
++++ b/ares/n64/cpu/serialization.cpp
+@@ -43,6 +43,7 @@
+     s(e.addressSelect);
+   }
+   s(tlb.physicalAddress);
++  tlb.written();
+ 
+   for(auto& r : ipu.r) s(r.u64);
+   s(ipu.lo.u64);
+--- a/ares/n64/cpu/tlb.cpp
++++ b/ares/n64/cpu/tlb.cpp
+@@ -1,3 +1,21 @@
++alwaysinline auto CPU::TLB::find(Pages& pages, u64 vaddr) -> Pages::Page* {
++  auto& page = pages.page[vaddr >> 12 & Pages::Count - 1];
++  if(page.address != vaddr >> 12 || page.writes != writes || page.addressSpaceID != u8(self.scc.tlb.addressSpaceID)) return nullptr;
++  return &page;
++}
++
++auto CPU::TLB::keep(Pages& pages, const PhysAccess& access) -> PhysAccess {
++  if(access) pages.page[access.vaddr >> 12 & Pages::Count - 1] = {access.vaddr >> 12, access.paddr & ~0xfffu, writes, u8(self.scc.tlb.addressSpaceID), access.cache};
++  return access;
++}
++
++auto CPU::TLB::written() -> void {
++  if(++writes) return;
++  writes = 1;
++  for(auto& page : loads.page) page.writes = 0;
++  for(auto& page : stores.page) page.writes = 0;
++}
++
+ 
+ auto CPU::TLB::load(u64 vaddr, const Entry& entry, bool noExceptions) -> maybe<PhysAccess> {
+   if(!entry.globals && entry.addressSpaceID != self.scc.tlb.addressSpaceID) return nothing;
+@@ -18,18 +36,24 @@
+ }
+ 
+ auto CPU::TLB::load(u64 vaddr, bool noExceptions) -> PhysAccess {
++  if(auto page = find(loads, vaddr)) {
++    physicalAddress = page->physicalAddress | vaddr & 0xfff;
++    self.debugger.tlbLoad(vaddr, physicalAddress);
++    return PhysAccess{true, page->cache, physicalAddress, vaddr};
++  }
++
+   for(auto& entry : this->tlbCache.entry) {
+     if(!entry.entry) continue;
+     if(auto match = load(vaddr, *entry.entry, noExceptions)) {
+       entry.frequency++;
+-      return *match;
++      return keep(loads, *match);
+     }
+   }
+ 
+   for(auto& entry : this->entry) {
+     if(auto match = load(vaddr, entry, noExceptions)) {
+       this->tlbCache.insert(entry);
+-      return *match;
++      return keep(loads, *match);
+     }
+   }
+ 
+@@ -68,18 +92,24 @@
+ }
+ 
+ auto CPU::TLB::store(u64 vaddr, bool noExceptions) -> PhysAccess {
++  if(auto page = find(stores, vaddr)) {
++    physicalAddress = page->physicalAddress | vaddr & 0xfff;
++    self.debugger.tlbStore(vaddr, physicalAddress);
++    return PhysAccess{true, page->cache, physicalAddress, vaddr};
++  }
++
+   for(auto& entry : this->tlbCache.entry) {
+     if(!entry.entry) continue;
+     if(auto match = store(vaddr, *entry.entry)) {
+       entry.frequency++;
+-      return *match;
++      return keep(stores, *match);
+     }
+   }
+ 
+   for(auto& entry : this->entry) {
+     if(auto match = store(vaddr, entry, noExceptions)) {
+       this->tlbCache.insert(entry);
+-      return *match;
++      return keep(stores, *match);
+     }
+   }
+ 
+--- a/ares/n64/rsp/rsp.hpp
++++ b/ares/n64/rsp/rsp.hpp
+@@ -434,7 +434,7 @@
+     auto set(u32 index, bool value) -> bool { return u16(index) = 0 - value, value; }
+ 
+     //vu-registers.cpp
+-    auto operator()(u32 index) const -> r128;
++    alwaysinline auto operator()(u32 index) const -> r128;
+ 
+     //serialization.cpp
+     auto serialize(serializer&) -> void;
+--- a/nall/nall/gdb/server.cpp
++++ b/nall/nall/gdb/server.cpp
+@@ -52,9 +52,7 @@
+     sendSignal(Signal::TRAP, {wp.getTypePrefix(), hex(orgAddress), ";"});
+   }
+ 
+-  auto Server::reportMemRead(u64 address, u32 size) -> void {
+-    if(watchpointRead.empty())return;
+-    
++  auto Server::reportMemReadToClient(u64 address, u32 size) -> void {
+     if(hooks.normalizeAddress) {
+       address = hooks.normalizeAddress(address);
+     }
+@@ -67,9 +65,7 @@
+     }
+   }
+ 
+-  auto Server::reportMemWrite(u64 address, u32 size) -> void {
+-    if(watchpointWrite.empty())return;
+-
++  auto Server::reportMemWriteToClient(u64 address, u32 size) -> void {
+     if(hooks.normalizeAddress) {
+       address = hooks.normalizeAddress(address);
+     }
+@@ -82,9 +78,7 @@
+     }
+   }
+ 
+-  auto Server::reportPC(u64 pc) -> bool {
+-    if(!hasActiveClient)return true;
+-
++  auto Server::reportPCToClient(u64 pc) -> bool {
+     currentPC = pc;
+     bool needHalts = forceHalt || std::ranges::find(breakpoints, pc) != breakpoints.end();
+ 
+@@ -110,11 +104,6 @@
+     return std::ranges::find(breakpoints, pc) != breakpoints.end();
+   }
+ 
+-  auto Server::hasWatchpoints() const -> bool {
+-    if(!hasActiveClient) return false;
+-    return !watchpointRead.empty() || !watchpointWrite.empty();
+-  }
+-
+   /**
+    * NOTE: please read the comment in the header server.hpp file before making any changes here!
+    */
+--- a/nall/nall/gdb/server.hpp
++++ b/nall/nall/gdb/server.hpp
+@@ -90,9 +90,10 @@
+     auto reportSignal(Signal sig, u64 originPC) -> bool;
+ 
+     // PC / Memory State Updates
+-    auto reportPC(u64 pc) -> bool;
+-    auto reportMemRead(u64 address, u32 size) -> void;
+-    auto reportMemWrite(u64 address, u32 size) -> void;
++    // (asked for each block and each access, and hardly ever is there a client)
++    auto reportPC(u64 pc) -> bool { return !hasActiveClient || reportPCToClient(pc); }
++    auto reportMemRead(u64 address, u32 size) -> void { if(!watchpointRead.empty()) reportMemReadToClient(address, size); }
++    auto reportMemWrite(u64 address, u32 size) -> void { if(!watchpointWrite.empty()) reportMemWriteToClient(address, size); }
+ 
+     // Breakpoints / Watchpoints
+     auto isHalted() const { return forceHalt && haltSignalSent; }
+@@ -100,7 +101,7 @@
+       return !breakpoints.empty() || singleStepActive || !watchpointRead.empty() || !watchpointWrite.empty();
+     }
+     auto hasBreakpointAt(u64 pc) const -> bool;
+-    auto hasWatchpoints() const -> bool;
++    auto hasWatchpoints() const -> bool { return hasActiveClient && (!watchpointRead.empty() || !watchpointWrite.empty()); }
+     
+     auto getPcOverride() const { return pcOverride; };
+ 
+@@ -137,6 +138,10 @@
+     std::vector<Watchpoint> watchpointRead{};
+     std::vector<Watchpoint> watchpointWrite{};
+ 
++    auto reportPCToClient(u64 pc) -> bool;
++    auto reportMemReadToClient(u64 address, u32 size) -> void;
++    auto reportMemWriteToClient(u64 address, u32 size) -> void;
++
+     auto processCommand(const string& cmd, bool &shouldReply) -> string;
+     auto resetClientData() -> void;
+ 

@@ -1,0 +1,49 @@
+Only the part of a picture that is shown gets its colors, rather than all of the canvas.
+
+--- a/ares/ares/node/video/screen.cpp
++++ b/ares/ares/node/video/screen.cpp
+@@ -233,7 +233,14 @@
+   auto input  = _inputB.get();
+   auto output = _output.get();
+ 
+-  for(u32 y : range(height)) {
++  //only what is shown is needed, unless something moves it, or it stays for the next field
++  u32 left = 0, right = width, top = 0, bottom = height;
++  if(!_interlace && !_colorBleed && !_rotation) {
++    left = min(viewX, width),  right  = min(viewX + viewWidth, width);
++    top  = min(viewY, height), bottom = min(viewY + viewHeight, height);
++  }
++
++  for(u32 y : range(top, bottom)) {
+     auto source = input  + y * pitch;
+     auto target = output + y * width;
+ 
+@@ -264,9 +271,12 @@
+         *target++ = (a + b - ((a ^ b) & mask)) >> 1;
+       }
+     } else {
+-      for(u32 x : range(width)) {
+-        auto color = lookup(*source++);
+-        *target++ = color;
++      u32 last = 0;
++      if(_plain) for(u32 x = left; x < right; x++) last = max(last, source[x]);
++      if(last < _plain) {
++        for(u32 x = left; x < right; x++) target[x] = 255u << 24 | source[x];
++      } else {
++        for(u32 x = left; x < right; x++) target[x] = lookup(source[x]);
+       }
+     }
+   }
+--- a/ares/n64/vi/vi.cpp
++++ b/ares/n64/vi/vi.cpp
+@@ -148,7 +148,9 @@
+         auto source = rgba + width * y_fix * sizeof(u32);
+         auto target = screen->pixels(1).data() + y * vulkan.outputUpscale * 640;
+         for(u32 x : range(width)) {
+-          target[x] = source[x * 4 + 0] << 16 | source[x * 4 + 1] << 8 | source[x * 4 + 2] << 0;
++          u32 color;
++          memcpy(&color, source + x * 4, 4);
++          target[x] = bswap32(color) >> 8;
+         }
+       }
+     } else {

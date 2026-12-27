@@ -42,6 +42,9 @@ protected:
   virtual void Powered() {} // it was just switched on
   virtual void Ready() {}   // before the console's state is taken
   virtual void Loaded() {}  // after one was put in
+  // What the console's own state leaves out. Empty: it is from before this was kept
+  virtual std::vector<uint8_t> More() { return {}; }
+  virtual void PutMore(const std::vector<uint8_t>& more) {}
   virtual uint32_t Mark() const = 0;
   virtual const char* Trouble() { return nullptr; }
 

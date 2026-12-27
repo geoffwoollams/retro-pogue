@@ -128,6 +128,19 @@ protected:
   }
 
   void Ready() override { n64::vulkan.finish(); }
+
+  // A state is often made while the game is having something drawn, and that goes on with the settings from before it
+  std::vector<uint8_t> More() override
+  {
+    const auto* from = reinterpret_cast<const uint8_t*>(&n64::vulkan.settings);
+    return {from, from + sizeof n64::vulkan.settings};
+  }
+  void PutMore(const std::vector<uint8_t>& more) override
+  {
+    n64::vulkan.settings = {};
+    if (more.size() == sizeof n64::vulkan.settings) std::memcpy(&n64::vulkan.settings, more.data(), more.size());
+  }
+
   const char* Trouble() override { return n64::vulkan.crashed(); }
 
   void Held(const Pads::Port& pad, const nall::string& name, ares::Node::Input::Input node) override

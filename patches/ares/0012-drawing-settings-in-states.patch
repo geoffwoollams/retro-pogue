@@ -1,0 +1,83 @@
+What the Nintendo 64's drawing goes on with (the images, the modes, the colors, the tiles) can be kept with a state, which may be made in the middle of a list of commands. Without it a texture's image had no size of its own, which stops the drawing for good.
+
+--- a/ares/n64/system/system.cpp
++++ b/ares/n64/system/system.cpp
+@@ -85,6 +85,7 @@
+     //what a state has for the screen, the game may not write again
+     Thread thread{};
+     for(u32 address : range(14)) if(address != 4) vulkan.writeWord(address, vi.readWord(address << 2, thread));
++    vulkan.restore();
+   }
+   cpu.main();
+ }
+@@ -441,6 +442,7 @@
+   vi.power(reset);
+   #if defined(VULKAN)
+   _vulkanNeedsLoad = true;
++  vulkan.settings = {};
+   #endif
+   ai.power(reset);
+   pi.power(reset);
+--- a/ares/n64/vulkan/vulkan.cpp
++++ b/ares/n64/vulkan/vulkan.cpp
+@@ -85,6 +85,34 @@
+   self.start(rdram.ram.data, rdram.ram.size);
+ }
+ 
++auto Vulkan::remember(const u32* command) -> void {
++  u32* kept = nullptr;
++  switch(::RDP::Op(command[0] >> 24 & 63)) {
++  case ::RDP::Op::SetTile:     kept = settings.tile[command[1] >> 24 & 7]; break;
++  case ::RDP::Op::SetTileSize: kept = settings.tileSize[command[1] >> 24 & 7]; break;
++  case ::RDP::Op::SetKeyGB: case ::RDP::Op::SetKeyR: case ::RDP::Op::SetConvert: case ::RDP::Op::SetScissor:
++  case ::RDP::Op::SetPrimDepth: case ::RDP::Op::SetOtherModes: case ::RDP::Op::SetFillColor: case ::RDP::Op::SetFogColor:
++  case ::RDP::Op::SetBlendColor: case ::RDP::Op::SetPrimColor: case ::RDP::Op::SetEnvColor: case ::RDP::Op::SetCombine:
++  case ::RDP::Op::SetTextureImage: case ::RDP::Op::SetMaskImage: case ::RDP::Op::SetColorImage:
++    kept = settings.command[command[0] >> 24 & 63]; break;
++  default: return;
++  }
++  //never 0, so that it shows which there are
++  kept[0] = command[0] & 0x3fffffff | 0x40000000;
++  kept[1] = command[1];
++}
++
++auto Vulkan::restore() -> void {
++  if(!implementation) return;
++  auto give = [&](const u32* command) -> void { if(command[0]) implementation->processor->enqueue_command(2, command); };
++  //a processor that has none takes the texture's as one that stops it
++  static constexpr u32 texture[2] = {0x3d100000, 0};
++  give(texture);
++  for(auto& command : settings.command) give(command);
++  for(auto& command : settings.tile) give(command);
++  for(auto& command : settings.tileSize) give(command);
++}
++
+ //until all that was given to it is in memory
+ auto Vulkan::finish() -> void {
+   if(implementation) implementation->processor->wait_for_timeline(implementation->processor->signal_timeline());
+@@ -141,6 +169,7 @@
+     }
+ 
+     if(code >= 8) {
++      remember(buffer + queueOffset * 2);
+       implementation->processor->enqueue_command(length * 2, buffer + queueOffset * 2);
+     }
+ 
+--- a/ares/n64/vulkan/vulkan.hpp
++++ b/ares/n64/vulkan/vulkan.hpp
+@@ -18,6 +18,15 @@
+   auto endScanout() -> void;
+   auto crashed() -> const char*;
+ 
++  //the settings that drawing goes on with, as the commands that made them: a state that is saved in the middle of a list needs them
++  struct Settings {
++    u32 command[64][2] = {};
++    u32 tile[8][2] = {};
++    u32 tileSize[8][2] = {};
++  } settings;
++  auto remember(const u32* command) -> void;
++  auto restore() -> void;
++
+   struct Implementation;
+   Implementation* implementation = nullptr;
+ 

@@ -1,0 +1,311 @@
+The memory for what is compiled of a Nintendo 64's program can be made larger than 64 MiB on x86-64, or smaller. When it is full, only the compiled code is dropped, and compiled again as it is needed: which blocks there are stays, as it decides how long the console takes for them. So a game goes on alike with any size, and on all computers that play it together. Memory that can't be had is told as that.
+
+--- a/ares/ares/ares.hpp
++++ b/ares/ares/ares.hpp
+@@ -31,6 +31,7 @@
+ #include <nall/terminal.hpp>
+ #include <nall/thread.hpp>
+ #include <nall/traits.hpp>
++#include <deque>
+ #include <memory>
+ #include <nall/variant.hpp>
+ #include <nall/vfs.hpp>
+--- a/ares/ares/memory/fixed-allocator.cpp
++++ b/ares/ares/memory/fixed-allocator.cpp
+@@ -1,4 +1,7 @@
+ #include <ares/ares.hpp>
++#if defined(API_POSIX)
++#include <sys/mman.h>
++#endif
+ 
+ #if !defined(PLATFORM_MACOS)
+ #define STATIC_ALLOCATION
+@@ -12,20 +15,35 @@
+ u8 fixedBuffer[fixedBufferSize + 64_KiB];
+ #endif
+ 
++u32 FixedAllocator::wanted = fixedBufferSize;
++
+ FixedAllocator::FixedAllocator() {
+   u8* buffer = nullptr;
+ 
++  #if defined(ARCHITECTURE_AMD64) && defined(API_POSIX)
++  if(wanted > fixedBufferSize) {
++    //below the program if there is room, for short calls to it
++    auto near = (uintptr)fixedBuffer - wanted - 256_MiB & ~(uintptr)(2_MiB - 1);
++    auto memory = mmap((void*)near, wanted, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
++    if(memory != MAP_FAILED) {
++      _allocator.resize(wanted, bump_allocator::executable, (u8*)memory);
++      return;
++    }
++  }
++  #endif
++  u32 size = min(wanted, fixedBufferSize);
++
+   #if defined(STATIC_ALLOCATION)
+   //align to 64 KiB (maximum page size of any supported OS)
+   auto offset = -(uintptr)fixedBuffer % 64_KiB;
+   //set protection to executable
+-  if(memory::protect(fixedBuffer + offset, fixedBufferSize, true)) {
++  if(memory::protect(fixedBuffer + offset, size, true)) {
+     //use static allocation
+     buffer = fixedBuffer + offset;
+   }
+   #endif
+ 
+-  _allocator.resize(fixedBufferSize, bump_allocator::executable, buffer);
++  _allocator.resize(size, bump_allocator::executable, buffer);
+ }
+ 
+ auto FixedAllocator::get() -> bump_allocator& {
+--- a/ares/ares/memory/fixed-allocator.hpp
++++ b/ares/ares/memory/fixed-allocator.hpp
+@@ -4,6 +4,7 @@
+ 
+ struct FixedAllocator {
+   static auto get() -> bump_allocator&;
++  static u32 wanted;  //in bytes, before the first get(). As much as there is by itself, if more can't be had
+ 
+ private:
+   FixedAllocator();
+--- a/ares/n64/cpu/cpu.cpp
++++ b/ares/n64/cpu/cpu.cpp
+@@ -213,8 +213,9 @@
+   context.setMode();
+ 
+   if constexpr(Accuracy::CPU::Recompiler) {
+-    auto buffer = ares::Memory::FixedAllocator::get().tryAcquire(63_MiB);
+-    recompiler.allocator.resize(63_MiB, bump_allocator::executable, buffer);
++    auto& room = ares::Memory::FixedAllocator::get();
++    u32 size = room.capacity() - 1_MiB;  //the rest is the RSP's
++    recompiler.allocator.resize(size, bump_allocator::executable, room.tryAcquire(size));
+     recompiler.reset();
+   }
+ }
+--- a/ares/n64/cpu/cpu.hpp
++++ b/ares/n64/cpu/cpu.hpp
+@@ -1085,6 +1085,7 @@
+       }
+ 
+       u8* code = nullptr;
++      Block* owner = nullptr;  //the one with the code: itself, or what it is an alias of
+       Block* next = nullptr;
+       u64 stateKey = 0;
+       u64 vaddrPage = 0;
+@@ -1094,8 +1095,15 @@
+     };
+ 
+     struct Section {
+-      Block* blocks[SectionWords];
+-      u8 lineBlocks[SectionLineCount];
++      Block* blocks[SectionWords] = {};
++      u8 lineBlocks[SectionLineCount] = {};
++      std::deque<Block> made;
++
++      auto clear() -> void {
++        std::ranges::fill(blocks, nullptr);
++        std::ranges::fill(lineBlocks, 0);
++        made.clear();
++      }
+     };
+ 
+     struct SlowPath {
+@@ -1117,7 +1125,7 @@
+     auto reset() -> void {
+       sections.resize(SectionCount);
+       sectionDirty.resize(SectionCount);
+-      std::ranges::fill(sections, nullptr);
++      for(auto& section : sections) section.reset();
+       std::ranges::fill(sectionDirty, 0);
+       activeBlock = nullptr;
+     }
+@@ -1153,7 +1161,7 @@
+     auto invalidateSection(u32 address) -> void {
+       if(!isRdramAddress(address)) return;
+       auto index = sectionIndex(address);
+-      auto section = sections[index];
++      auto section = sections[index].get();
+       if(!section) return;
+       if(!section->lineBlocks[sectionLineIndex(address)]) return;
+       sectionDirty[index] = 1;
+@@ -1169,7 +1177,7 @@
+       u32 lastSection  = u32(end >> SectionShift);
+       for(u32 sidx = firstSection; sidx <= lastSection; sidx++) {
+         if(sectionDirty[sidx]) continue;
+-        auto section = sections[sidx];
++        auto section = sections[sidx].get();
+         if(!section) continue;
+         u32 firstLine = 0;
+         u32 lastLine  = SectionLineCount - 1;
+@@ -1188,6 +1196,7 @@
+     auto reservedInstruction64() const -> bool;
+     auto updateStackPointerStateKey(s16 offset) -> void;
+     auto section(u32 address) -> Section*;
++    auto dropCode() -> void;
+     auto block(u64 vaddr, u32 address) -> Block*;
+ 
+     auto flushDeferredCycles() -> void;
+@@ -1197,7 +1206,7 @@
+     auto deferSlowPath(sljit_jump* enter, u32 instruction) -> void;
+     auto deferSlowPath(std::initializer_list<sljit_jump*> enters, u32 instruction) -> void;
+     auto deferSlowPathCacheMiss(sljit_jump* enter, u32 paddr) -> void;
+-    auto emit(u64 vaddr, u32 address, u64 stateKey) -> Block*;
++    auto emit(u64 vaddr, u32 address, u64 stateKey, Block* again = nullptr) -> Block*;
+     auto emitZeroClear(u32 n) -> void;
+     enum JitMemoryOpcodeMode : u32 {
+       SignExtend = 1 << 0,
+@@ -1225,7 +1234,6 @@
+     bool emitCallfSetupDone = false;
+     bool emitCallfEmitted = false;
+     bool emitStateKeyChanged = false;
+-    bool emitAllocatorFlushed = false;
+     EmitPcMode emitPcMode = EmitPcMode::JitTime;
+     StateKey emitStateKey = 0;
+     u64 emitVaddr = 0;
+@@ -1236,7 +1244,7 @@
+     bump_allocator allocator;
+     std::vector<u32> emitAliasAddresses;
+     std::vector<SlowPath> slowPaths;
+-    std::vector<Section*> sections;
++    std::vector<std::unique_ptr<Section>> sections;
+     std::vector<u8> sectionDirty;
+   } recompiler{*this};
+   s64 jitClockTarget = 0;
+--- a/ares/n64/cpu/recompiler.cpp
++++ b/ares/n64/cpu/recompiler.cpp
+@@ -287,22 +287,21 @@
+   auto& section = sections[index];
+   auto dirty = sectionDirty[index];
+   if(!section) {
+-    section = (Section*)allocator.acquire(sizeof(Section));
+-    memory::jitprotect(false);
+-    *section = {};
+-    memory::jitprotect(true);
+-    if(dirty) {
+-      sectionDirty[index] = 0;
+-    }
+-    return section;
+-  }
+-  if(dirty) {
+-    memory::jitprotect(false);
+-    *section = {};
+-    memory::jitprotect(true);
++    section = std::make_unique<Section>();
++    sectionDirty[index] = 0;
++  } else if(dirty) {
++    section->clear();
+     sectionDirty[index] = 0;
+   }
+-  return section;
++  return section.get();
++}
++
++//only the host code is dropped: which blocks there are has to stay as it was, as how long the guest takes depends on it
++auto CPU::Recompiler::dropCode() -> void {
++  allocator.release();
++  for(auto& section : sections) {
++    if(section) for(auto& block : section->made) block.code = nullptr;
++  }
+ }
+ 
+ auto CPU::Recompiler::block(u64 vaddr, u32 address) -> Block* {
+@@ -314,16 +313,17 @@
+   auto vaddrPage = vaddr & ~0xfffull;
+   for(auto block = section->blocks[index]; block; block = block->next) {
+     if(block->stateKey == stateKey && block->vaddrPage == vaddrPage) {
++      if(unlikely(!block->code)) {
++        auto owner = block->owner;
++        if(!owner->code && !emit(vaddrPage | owner->startAddress & SectionMask, owner->startAddress, stateKey, owner)) return nullptr;
++        block->code = owner->code;
++      }
+       return block;
+     }
+   }
+ 
+   auto block = emit(vaddr, address, stateKey);
+   if(block) {
+-    if(emitAllocatorFlushed) {
+-      section = this->section(address);
+-      if(!section) return nullptr;
+-    }
+     block->next = section->blocks[index];
+     section->blocks[index] = block;
+     u32 firstLine = sectionLineIndex(block->startAddress);
+@@ -341,8 +341,9 @@
+         if(alias->startAddress != aliasAddress) continue;
+         return alias;
+       }
+-      auto alias = (Block*)allocator.acquire(sizeof(Block));
++      auto alias = &section->made.emplace_back();
+       alias->code = block->code;
++      alias->owner = block;
+       alias->next = section->blocks[aliasIndex];
+       alias->stateKey = block->stateKey;
+       alias->vaddrPage = block->vaddrPage;
+@@ -555,17 +556,15 @@
+ 
+ }
+ 
+-auto CPU::Recompiler::emit(u64 vaddr, u32 address, u64 stateKey) -> Block* {
++//again: a block whose code was dropped. The memory it is from is as it was, or its section would be dirty
++auto CPU::Recompiler::emit(u64 vaddr, u32 address, u64 stateKey, Block* again) -> Block* {
+   // Phase 0: initialize emit state and clear temporary outputs.
+   emitStateKey = stateKey;
+   emitStateKeyChanged = false;
+-  emitAllocatorFlushed = false;
+   emitAliasAddresses.clear();
+   if(unlikely(allocator.available() < 1_MiB)) {
+     print("CPU JIT: flushing all blocks\n");
+-    allocator.release();
+-    reset();
+-    emitAllocatorFlushed = true;
++    dropCode();
+   }
+ 
+   // Phase 1: reject impossible/non-coherent compilation targets.
+@@ -576,7 +575,7 @@
+     || (Model::Aleck64() && icacheTag > 0xbfff'ffffu && icacheBurstHi <= 0xc07f'ffffu);
+   if(!icacheBurstOk) return nullptr;
+ 
+-  if(!self.icache.coherent(vaddr, address)) {
++  if(!again && !self.icache.coherent(vaddr, address)) {
+     // Fallback to interpreter path if the first line is already incoherent.
+     return nullptr;
+   }
+@@ -722,7 +721,7 @@
+     if(firstInstruction || (ii.vaddr & 0x1f) == 0) {
+       // Keep icache tag/coherency checks in sync with interpreter behavior.
+       flushDeferredCycles();
+-      if(!self.icache.coherent(ii.vaddr, ii.address)) {
++      if(!again && !self.icache.coherent(ii.vaddr, ii.address)) {
+         resetCompiler();
+         return nullptr;
+       }
+@@ -845,8 +844,14 @@
+ 
+   memory::jitprotect(false);
+   // Phase 6: publish block metadata.
+-  auto block = (Block*)allocator.acquire(sizeof(Block));
++  if(again) {
++    again->code = endFunction();
++    memory::jitprotect(true);
++    return again;
++  }
++  auto block = &sections[startSection]->made.emplace_back();
+   block->code = endFunction();
++  block->owner = block;
+   block->next = nullptr;
+   block->stateKey = stateKey;
+   block->vaddrPage = plan.startVaddr & ~0xfffull;
+--- a/nall/nall/memory.cpp
++++ b/nall/nall/memory.cpp
+@@ -15,7 +15,8 @@
+     flags |= MAP_JIT;
+     #endif
+   }
+-  return mmap(nullptr, size, prot, flags, -1, 0);
++  auto memory = mmap(nullptr, size, prot, flags, -1, 0);
++  return memory == MAP_FAILED ? nullptr : memory;
+   #else
+   return nullptr;
+   #endif

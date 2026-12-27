@@ -88,6 +88,7 @@ struct CoreSetup
   std::string look;             // colours for the Game Boy: color, gray, green
   int64_t time = 0;
   int time_offset = 0;
+  int code_room = 64;           // MB for the console's program once it is compiled: the Nintendo 64's alone
   std::string card;             // the graphics card to draw with, for a console that needs one: its PCI address, or empty
 };
 

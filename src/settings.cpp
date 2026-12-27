@@ -19,6 +19,14 @@ struct Setting
 
 const std::vector<const char*> SWITCH = {"on", "off"};
 
+#if defined(__x86_64__)
+constexpr const char* CODE_ROOM = "192";
+constexpr int MOST_CODE_ROOM = 512;
+#else // no further than its short jumps reach
+constexpr const char* CODE_ROOM = "64";
+constexpr int MOST_CODE_ROOM = 64;
+#endif
+
 const Setting SETTINGS[] = {
   {"screen", "sharp", {"sharp", "smooth", "scanlines", "handheld"}, 0, 0,
    "How the picture is made larger; scanlines look like an old television, handheld like a Game Boy's screen, with its colours for the "
@@ -35,6 +43,8 @@ const Setting SETTINGS[] = {
   {"lan_peers", "", {}, 0, 0, "Other computers to look for that aren't found by themselves: addresses or names, with commas between"},
   {"show_fps", "off", SWITCH, 0, 0, "Frames a second in a corner of the picture"},
   {"volume", "last", {}, 0, 100, "0 to 100; without it, as it was last time"},
+  {"nintendo_64_cache", CODE_ROOM, {}, 32, MOST_CODE_ROOM,
+   "MB of memory for what is compiled of a Nintendo 64 game. With less, more of it is compiled again, and the game can stop for a moment each time"},
   {"graphics_card", "auto", {"auto", "fast", "saving"}, 0, 0, "With two of them: the fast one, or the one that saves power; auto: the one that saves power, which is fast enough"},
 };
 

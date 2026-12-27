@@ -1,5 +1,5 @@
 // Tests a console without a window: runs a game with given input, writes pictures, and looks whether a saved state puts all back.
-// usage: core-test [--players N] [--other GAME]... [--save FILE] [--state-every N] GAME [COMMAND...]
+// usage: core-test [--players N] [--code-room MB] [--other GAME]... [--save FILE] [--state-every N] GAME [COMMAND...]
 //   run N               frames
 //   hold/release P NAME a button of player P
 //   press P NAME        six frames, and six without it
@@ -86,13 +86,14 @@ bool Shot(const Set& set, const char* path)
 
 int main(int argc, char** argv)
 {
-  int players = 1, every = 0, apart = 0, at = 1;
+  int players = 1, every = 0, apart = 0, at = 1, code_room = CoreSetup().code_room;
   std::vector<std::string> paths(1);
   std::vector<std::vector<uint8_t>> saves;
   for (; at + 1 < argc && !std::strncmp(argv[at], "--", 2); at += 2)
   {
     const std::string option = argv[at], value = argv[at + 1];
     if (option == "--players") players = std::atoi(value.c_str());
+    else if (option == "--code-room") code_room = std::atoi(value.c_str());
     else if (option == "--other") paths.push_back(value);
     else if (option == "--save") saves.push_back(ReadFile(value, 1 << 20).value_or(std::vector<uint8_t>()));
     else if (option == "--apart") apart = std::atoi(value.c_str());
@@ -110,6 +111,7 @@ int main(int argc, char** argv)
     if (!i) std::printf("%s, %s, %s, %s\n", game.id.c_str(), game.name.c_str(), SystemName(game.system), game.region.c_str());
     CoreSetup setup;
     setup.system = game.system, setup.game = AsContents(std::move(game.contents)), setup.region = game.region, setup.look = "color", setup.time = 1'700'000'000;
+    setup.code_room = code_room;
     if (size_t(i) < saves.size()) setup.battery = saves[size_t(i)];
     setups.push_back(setup);
   }

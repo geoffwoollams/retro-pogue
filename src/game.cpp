@@ -642,6 +642,7 @@ int Play(const Launch& launch)
   setup.battery = battery::Read();
   setup.region = r.game.region;
   setup.look = Get("game_boy_colors");
+  setup.code_room = std::atoi(Get("nintendo_64_cache").c_str());
   if (!launch.bios.empty())
   {
     auto bios = ReadFile(launch.bios, 1u << 20);

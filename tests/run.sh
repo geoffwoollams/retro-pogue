@@ -87,6 +87,8 @@ with zipfile.ZipFile(sys.argv[2], "w") as pack: pack.writestr("film.mpg", bytes(
     "$program" saves "$nes" > "$work/saves.json"; id=$("$program" info "$nes" | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')
     is saves "$(json "$work/saves.json" 'd["saves"], d["shared"]')" "(['saves/$id/game.sav'], False)"
     "$program" settings > "$work/settings.json"; is settings "$(json "$work/settings.json" 'all("default" in x for x in d)')" True
+    is "the Nintendo 64's cache" "$(json "$work/settings.json" '[(x["default"], x["least"], x["most"]) for x in d if x["name"] == "nintendo_64_cache"]')" \
+        "[('$([ "$(uname -m)" = x86_64 ] && echo "192', 32, 512" || echo "64', 32, 64"))]"
     "$program" controllers > "$work/controllers.json"; is controllers "$(json "$work/controllers.json" 'type(d).__name__')" list
 }
 
@@ -155,6 +157,8 @@ S
     play sizes "$work/games/odd/sizes.nes" 1 <<< "1 quit"; code sizes core-failed
     play setting "$nes" 1 --set screen=round <<< "1 quit"; code setting bad-setting
     play setting2 "$nes" 1 --set nothing=1 <<< "1 quit"; code setting2 bad-setting
+    for each in 31 0 -64 64MB 9999 ""; do play cache "$nes" 1 --set "nintendo_64_cache=$each" <<< "1 quit"; code cache bad-setting; done
+    for each in "$nes" "$work/games/Test Game (Europe).z64"; do play cache2 "$each" 0 --set nintendo_64_cache=32 <<< "10 quit"; without cache2 "warning memory"; done
     play player "$nes" 1 --player keyboard=9 <<< "1 quit"; code player bad-player
     play option "$nes" 2 --nonsense x <<< "1 quit"
     DATA=/proc/nothing play folder "$nes" 1 <<< "1 quit"; code folder data-folder
@@ -364,6 +368,45 @@ part_cores() {
     for each in gb gba nes sfc sms md; do
         [[ $("$core" "$(ls "$work/games/Test Game "*".$each")" run 60 damage 60 1 2> /dev/null) == *", 0 ended it"* ]] && ok || bad "a damaged state ends $each"
     done
+}
+
+# What is compiled of a Nintendo 64 game has more or less room, and none of that shows in what the console does
+part_room() {
+    [ -x "$core" ] || { echo "no core-test here: the room isn't tested"; return; }
+    local game="$work/games/Long Game (Europe).z64" each most=64 dir=$work/room small large
+    [ "$(uname -m)" = x86_64 ] && most=512
+    mkdir -p "$dir"
+    room() { # NAME [OPTION...]: a long run, its pictures and sound and state, how often it was full, and the most memory it had
+        local name=$1; shift
+        python3 -I -c 'import resource, subprocess, sys
+done = subprocess.run(sys.argv[2:], stdout=open(sys.argv[1], "w"), stderr=subprocess.STDOUT).returncode
+print("memory", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, file=open(sys.argv[1], "a"))
+sys.exit(done != 0)' "$dir/$name" timeout $((200 * slower)) "$core" "$@" "$game" run 60 hash run 10 hash
+    }
+    full() { grep -c "flushing" "$dir/$1"; }
+    for each in 32 64 192 512; do
+        [ $each -le $most ] || continue
+        room $each --code-room $each && ok || bad "room $each: $(tail -3 "$dir/$each")"
+        is "room $each: what the console does" "$(grep ^frame "$dir/$each")" "$(grep ^frame "$dir/32")"
+    done
+    [ "$(grep -c ^frame "$dir/32")" = 2 ] && [ "$(full 32)" -gt "$(full 64)" ] && [ "$(full 64)" -gt 0 ] && ok || bad "full $(full 32) times with 32 MB, $(full 64) with 64"
+    small=$(grep -oP "^memory \K.*" "$dir/32") large=$(grep -oP "^memory \K.*" "$dir/$([ $most = 64 ] && echo 64 || echo 192)")
+    [ "$small" -lt "$large" ] && ok || bad "$small MB in all with the smallest, $large with the default"
+    # two copies from one state
+    timeout $((200 * slower)) "$core" --code-room 32 "$game" run 60 twin run 5 > "$dir/twin" 2>&1 && ok || bad "room twin: $(tail -2 "$dir/twin")"
+    # as much memory as that can't be had
+    command -v cc > /dev/null || { echo "no cc here: a lack of memory isn't tested"; return; }
+    cc -shared -fPIC tests/room.c -o "$dir/room.so" -ldl || { bad "tests/room.c doesn't compile"; return; }
+    if [ $most = 512 ]; then
+        is "with memory" "$(grep -c "warning memory" "$dir/192")" 0
+        ROOM=100 LD_PRELOAD="$dir/room.so" timeout $((200 * slower)) "$core" --code-room 192 "$game" run 60 hash run 10 hash > "$dir/less" 2>&1 && ok || bad "room less: $(tail -2 "$dir/less")"
+        is "with less than it wanted, what the console does" "$(grep ^frame "$dir/less")" "$(grep ^frame "$dir/32")"
+        grep -q "warning memory: 64 MB.*, not 192" "$dir/less" && [ "$(full less)" = "$(full 64)" ] && ok || bad "room less: $(grep -v ^CPU "$dir/less")"
+    fi
+    echo "10 quit" > "$dir/script"
+    ROOM=8 LD_PRELOAD="$dir/room.so" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy HOME="$dir" RETRO_POGUE_DATA="$dir/data" RETRO_POGUE_SCRIPT="$dir/script" \
+        timeout $((200 * slower)) "$program" launch "$game" --windowed > "$dir/out" 2> "$dir/err"
+    is "without memory: exit status" $? 1; code room core-failed
 }
 
 # Two computers are two network namespaces. one NAME GAME [OPTION...] < SCRIPT
@@ -595,7 +638,7 @@ $meets
     local sent heard; read -r sent _ heard _ < "$work/stranger"; [ "$sent" -gt 1000 ] && [ "$heard" -gt 0 ] && ok || bad "strangers: $sent sent, $heard heard"
 }
 
-parts=${PARTS:-"info consoles ways cards stuck controllers window cores together"}
+parts=${PARTS:-"info consoles ways cards stuck controllers window cores room together"}
 part_all() { local each; for each in $parts; do part "part_$each" > "$work/$each.log" 2>&1 & one_by_one; done; wait; }
 part_all
 grep -l "^graphics: " "$work"/*/data/log.txt "$work"/part/*/data/log.txt 2> /dev/null | xargs -r grep -h "^graphics: " | grep -v llvmpipe | sort | uniq -c

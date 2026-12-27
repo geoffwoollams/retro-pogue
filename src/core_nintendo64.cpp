@@ -49,6 +49,10 @@ protected:
     }
     system_pak_ = std::make_shared<nall::vfs::directory>();
 
+    ares::Memory::FixedAllocator::wanted = u32(setup_.code_room) << 20;
+    const int room = int(ares::Memory::FixedAllocator::get().capacity() >> 20);
+    if (!room) return *why = "there is no memory for its compiled program", false;
+    if (room < setup_.code_room) Log("warning memory: %d MB for the compiled program, not %d", room, setup_.code_room);
     n64::option("Recompiler", "true");
     n64::vulkan.enable = true;
     n64::vulkan.pciAddress = ~0u;

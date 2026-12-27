@@ -238,18 +238,20 @@ def mips(*words):
     return struct.pack(">%dI" % len(words), *words)
 
 
+screen = (
+    0x3C08A440,  # lui t0,0xA440: the screen
+    0x3C09A010,  # lui t1,0xA010: the picture
+    0x3C0AA440,
+    0x240B3202, 0xAD0B0000,  # 16 bits a pixel
+    0x3C0B0010, 0xAD0B0004, 0x240B0140, 0xAD0B0008, 0x240B0002, 0xAD0B000C,
+    0x3C0B0404, 0x356B233A, 0xAD0B0014, 0x240B0271, 0xAD0B0018,
+    0x3C0B0015, 0x356B0C69, 0xAD0B001C, 0x3C0B0C6F, 0x356B0C6E, 0xAD0B0020,
+    0x3C0B0080, 0x356B0300, 0xAD0B0024, 0x3C0B005F, 0x356B0239, 0xAD0B0028,
+    0x3C0B0009, 0x356B026B, 0xAD0B002C, 0x240B0200, 0xAD0B0030, 0x240B0400, 0xAD0B0034)
 n64 = placed(0x101000, {
     0: struct.pack(">IIII", 0x80371240, 0xF, 0x80000400, 0), 0x20: b"TEST GAME".ljust(20), 0x3B: b"NTGP",
     0x40: mips(
-        0x3C08A440,  # lui t0,0xA440: the screen
-        0x3C09A010,  # lui t1,0xA010: the picture
-        0x3C0AA440,
-        0x240B3202, 0xAD0B0000,  # 16 bits a pixel
-        0x3C0B0010, 0xAD0B0004, 0x240B0140, 0xAD0B0008, 0x240B0002, 0xAD0B000C,
-        0x3C0B0404, 0x356B233A, 0xAD0B0014, 0x240B0271, 0xAD0B0018,
-        0x3C0B0015, 0x356B0C69, 0xAD0B001C, 0x3C0B0C6F, 0x356B0C6E, 0xAD0B0020,
-        0x3C0B0080, 0x356B0300, 0xAD0B0024, 0x3C0B005F, 0x356B0239, 0xAD0B0028,
-        0x3C0B0009, 0x356B026B, 0xAD0B002C, 0x240B0200, 0xAD0B0030, 0x240B0400, 0xAD0B0034,
+        *screen,
         0x240C0000,  # t4: the counter
         # frame:
         0x8D0B0010, 0x2D6D0200, 0x15A0FFFD, 0x00000000,  # until line 512
@@ -263,6 +265,37 @@ n64 = placed(0x101000, {
         0x8D0B0010, 0x2D6D0200, 0x11A0FFFD, 0x00000000,
         0x1000FFE8, 0x00000000)})
 put("Test Game (Europe).z64", n64)
+
+# One with a program of 2 MB, which it writes itself: 65536 pieces, each of which goes on to the next. Compiled, they are far more than
+# that. Around them it calls a loop from its start, and then from its middle, and adds up how long that took: a console that had to
+# forget what it compiled in between, and does it in another way, takes another time
+long_way = mips(
+    # 0x80080000, the loop: t2 times
+    0x240A0002, 0x00000000,
+    0x254AFFFF, 0x1D40FFFE, 0x00000000,  # its middle, 0x80080008
+    0x03E00008, 0x00000000, 0x00000000,
+    # 0x80080020, for ever; s0 is where it keeps what it finds
+    0x3C108009,
+    0x0C020000, 0x00000000, 0x0C040000, 0x00000000,  # the loop, and all the pieces
+    0x40114800, 0x0C020002, 0x240A0001, 0x40124800,  # the loop's middle, once, and the time before and after
+    0x02519023, 0x8E0B0008, 0x01725821, 0xAE0B0008,
+    0x8E0B000C, 0x256B0001, 0xAE0B000C,
+    0x08020009, 0x00000000,
+    # 0x80080068, a piece
+    0x8E090000, 0x01094021, 0xAE080004, 0x96090006, 0x01094026, 0xA6080002, 0x08040008, 0x25080001)
+start = len(screen) + 34
+put("Long Game (Europe).z64", placed(0x101000, {
+    0: struct.pack(">IIII", 0x80371240, 0xF, 0x80000400, 0), 0x20: b"LONG GAME".ljust(20), 0x3B: b"NLGP",
+    0x40: mips(
+        *screen,
+        0x3C08A400, 0x35080040 + 4 * start, 0x3C09A008, 0x240A0000 + len(long_way) // 4,  # t0 to t1, t2 words
+        0x8D0B0000, 0xAD2B0000, 0x25080004, 0x254AFFFF, 0x1D40FFFB, 0x25290004,
+        0x3C09A010, 0x3C0A0001, 0x3C0CA008, 0x8D8E0080,  # t1: the pieces, t2: so many, t6: the jump to the next
+        0x240F0008,  # each piece: t7 words of it
+        0x258D0068, 0x8DAB0000, 0xAD2B0000, 0x25AD0004, 0x25EFFFFF, 0x1DE0FFFB, 0x25290004,
+        0xAD2EFFF8, 0x25CE0008, 0x254AFFFF, 0x1D40FFF4, 0x00000000,
+        0x3C0B03E0, 0x356B0008, 0xAD2BFFF8,  # the last one goes back
+        0x3C088008, 0x35080020, 0x01000008, 0x00000000) + long_way}))
 put("odd/swapped.v64", b"".join(bytes([n64[i + 1], n64[i]]) for i in range(0, len(n64), 2)))
 put("odd/little.n64", b"".join(n64[i:i + 4][::-1] for i in range(0, len(n64), 4)))
 

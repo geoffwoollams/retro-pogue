@@ -28,7 +28,7 @@ namespace {
 
 // Two that don't have the same number here don't see each other. It goes up with every change to the messages, and with
 // every change to how a console is emulated, as all computers have to do exactly the same
-constexpr uint16_t VERSION = 3;
+constexpr uint16_t VERSION = 4;
 constexpr uint64_t MARK = 0x4B4E494C4F525421; // "!TROLINK"
 
 constexpr uint64_t CALL_EVERY = 250, TELL_EVERY = 30, SAY_EVERY = 400; // milliseconds: to everyone; to the others while it begins; and later

@@ -205,7 +205,7 @@ ares https://github.com/ares-emulator/ares.git 0aafd85789215e84e1e43415c07d4c884
     !/thirdparty/xxhash.h
     CMakeLists.txt
     /ares/n64/cmake/
-SDL3 https://github.com/libsdl-org/SDL.git 147a8ee32dbf9ac02f3794964490687b6bbda1bc
+SDL3 https://github.com/libsdl-org/SDL.git 4efb4a0d95e8187a77f2574d197e6843e483c5bf
     /*.md
     !/README.md
     !/CREDITS.md

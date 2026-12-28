@@ -1,0 +1,16 @@
+A Rainbow cartridge has fewer built-in functions than there are addresses for them: nothing beyond them is read. From MesenCE's 53e91a8.
+
+diff --git a/Core/NES/Mappers/Homebrew/Rainbow.cpp b/Core/NES/Mappers/Homebrew/Rainbow.cpp
+--- a/Core/NES/Mappers/Homebrew/Rainbow.cpp
++++ b/Core/NES/Mappers/Homebrew/Rainbow.cpp
+@@ -632,7 +632,9 @@ uint8_t Rainbow::ReadRegister(uint16_t addr)
+ 		if(addr >= 0x4286) {
+ 			_oamCodeLocked = false;
+ 		}
+-		return _oamCode[addr - 0x4280];
++		if(addr - 0x4280 < sizeof(_oamCode)) {
++			return _oamCode[addr - 0x4280];
++		}
+ 	}
+ 
+ 	if(addr >= 0x6000) {

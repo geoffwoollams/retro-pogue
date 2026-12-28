@@ -1,0 +1,14 @@
+Master System: the counter of lines goes on to the end of pictures of 224 and 240 lines. From MesenCE's 20f497c.
+
+diff --git a/Core/SMS/SmsVdp.cpp b/Core/SMS/SmsVdp.cpp
+--- a/Core/SMS/SmsVdp.cpp
++++ b/Core/SMS/SmsVdp.cpp
+@@ -616,7 +616,7 @@ void SmsVdp::ProcessScanlineEvents()
+ 
+ 		case 316:
+ 			//horizontal irq
+-			if(_state.Scanline <= 191 || _state.Scanline == _scanlineCount - 1) {
++			if(_state.Scanline < _state.VisibleScanlineCount || _state.Scanline == _scanlineCount - 1) {
+ 				if(_state.ScanlineCounterLatch-- == 0) {
+ 					_state.ScanlineCounterLatch = _state.ScanlineCounter;
+ 					_state.ScanlineIrqPending = true;

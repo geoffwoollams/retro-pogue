@@ -12,4 +12,4 @@
 #
 # ---- entries
 
-runtime v0.1.0 312966612a9c6b6e6a36a193f10f8031742d76346d5d5b1253a7c33ff041b484 0 https://github.com/geoffwoollams/retro-pogue/releases/download/v0.1.0/retro-pogue-x86_64.tar.xz
+runtime retro-pogue2 dad0cab84871cc2a2152c5d1d51b1fc9104eb32ecb3a094c5f8d6368eb7da0c9 0 https://github.com/geoffwoollams/retro-pogue/releases/download/retro-pogue2/retro-pogue-x86_64.tar.xz

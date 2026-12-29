@@ -106,7 +106,7 @@ set_property(SOURCE peers.c PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
 target_compile_definitions(retro-pogue PRIVATE RETRO_POGUE_VERSION="${RETRO_POGUE_VERSION}")
 target_compile_options(retro-pogue PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-missing-field-initializers>)
 target_include_directories(retro-pogue PRIVATE ${POGUE_OVERLAY}/examples)
-target_link_libraries(retro-pogue PRIVATE mgba mesen ares archives pogue-overlay-sdl3 SDL3::SDL3 Threads::Threads)
+target_link_libraries(retro-pogue PRIVATE mgba mesen ares archives pogue-overlay-sdl3 pogue-update SDL3::SDL3 Threads::Threads)
 target_link_options(retro-pogue PRIVATE -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,-z,relro,-z,now)
 
 # ---- the consoles without a window, for the tests

@@ -6,6 +6,8 @@
 #include "input.h"
 #include "settings.h"
 
+#include "pogue_update.h"
+
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -26,7 +28,8 @@ static constexpr char USAGE[] =
   "      --windowed           starts in a window rather than full screen\n"
   "      --set NAME=VALUE     a setting\n"
   "      --bios PATH          the BIOS of a console you own, for the games that need one\n"
-  "  retro-pogue version\n";
+  "  retro-pogue version\n"
+  "  retro-pogue update                   gets the newest release and puts it in this one's place\n";
 
 static int Usage()
 {
@@ -77,6 +80,13 @@ static int Main(int argc, char** argv)
   {
     std::puts(RETRO_POGUE_VERSION);
     return 0;
+  }
+  if (command == "update" && argc == 2)
+  {
+    PogueUpdate update{};
+    update.name = "retro-pogue";
+    update.version = RETRO_POGUE_VERSION;
+    return pogue_update(&update);
   }
   if (command == "info" && rest.size() == 1) return PrintGames(rest[0]);
   if (command == "saves" && rest.size() == 1) return PrintSaves(rest[0]);

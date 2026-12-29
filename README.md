@@ -24,6 +24,9 @@ It plays `.nes`, `.fds`, `.sfc`, `.smc`, `.z64`, `.n64`, `.v64`, `.gb`, `.gbc`, 
 [Using it without Pogue](https://github.com/geoffwoollams/retro-pogue/wiki/Using-it-without-Pogue), and all the settings in
 [Settings](https://github.com/geoffwoollams/retro-pogue/wiki/Settings).
 
+`retro-pogue update` gets the newest release and puts it in place of this one; saves, states and settings stay. Pogue updates
+the copy it has by itself.
+
 The menu (save and load state, play together, volume, screenshot, quit) opens with View+B on a controller or Shift+Esc. F11 or Alt+Enter goes
 in and out of full screen.
 

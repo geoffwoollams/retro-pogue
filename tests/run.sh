@@ -38,6 +38,10 @@ info() { # PATH EXPRESSION EXPECTED
     timeout $((30 * slower)) "$program" info "$work/games/$1" > "$work/info.json" 2> /dev/null
     is "info $1: $2" "$(json "$work/info.json" "$2")" "$3"
 }
+"$program" update now 2> /dev/null; is "update takes nothing else" $? 2
+mkdir -p "$work/pogue/a/runtime"; cp "$program" "$work/pogue/a/runtime/retro-pogue"
+is "update of Pogue's own copy" "$("$work/pogue/a/runtime/retro-pogue" update 2>&1; echo $?)" "retro-pogue: this one belongs to Pogue, which updates it
+1"
 # play NAME PATH EXPECTED-STATUS [OPTION...] < SCRIPT, whose @ is the test's own folder
 play() {
     local name=$1 path=$2 status=$3; shift 3

@@ -465,7 +465,7 @@ std::vector<Game> FindGames(const fs::path& given, Problem* problem)
     *problem = {"missing", "there is nothing at " + path.string()};
     return {};
   }
-  if (fs::is_directory(path, error)) Folder(path, 8, &files);
+  if (fs::is_directory(path, error)) Folder(path, 12, &files);
   else if (fs::is_regular_file(path, error)) files.push_back(path);
   std::sort(files.begin(), files.end());
   std::vector<Game> games;

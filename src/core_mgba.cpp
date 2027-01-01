@@ -57,7 +57,7 @@ struct Sizes
 
 void Quiet(mLogger*, int category, mLogLevel level, const char* format, va_list args)
 {
-  if (level != mLOG_FATAL) return;
+  if (!(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN))) return;
   char text[512];
   std::vsnprintf(text, sizeof text, format, args);
   // A game that has crashed can go on with these for ever

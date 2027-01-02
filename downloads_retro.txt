@@ -12,4 +12,5 @@
 #
 # ---- entries
 
-runtime retro-pogue2 dad0cab84871cc2a2152c5d1d51b1fc9104eb32ecb3a094c5f8d6368eb7da0c9 0 https://github.com/geoffwoollams/retro-pogue/releases/download/retro-pogue2/retro-pogue-x86_64.tar.xz
+runtime retro-pogue3 c5290285ddde3d22d4568ebc8fcd3848d9acdd02e359e3800d1f5e8353bbe230 0 https://github.com/geoffwoollams/retro-pogue/releases/download/retro-pogue3/retro-pogue-x86_64.tar.xz
+#contents c5290285ddde3d22d4568ebc8fcd3848d9acdd02e359e3800d1f5e8353bbe230 1383ff1736903b1eba7bbfd1e1d3b9518b6931782a6b335b71daca556a5b14ad
